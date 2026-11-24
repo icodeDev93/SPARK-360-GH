@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export interface StockAlertItem {
@@ -37,7 +37,7 @@ export function useStockAlerts() {
         setAllAlerts([]);
         return;
       }
-      const { data: items, error } = await supabase
+      const { data: items, error } = await api
         .from('inventory')
         .select('product_code, product_name, category_name, current_stock, reorder_level, image_url')
         .eq('business_id', activeBusinessId);

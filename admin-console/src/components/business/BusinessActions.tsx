@@ -1,35 +1,34 @@
-import type { BusinessRow, BusinessStatus } from '@/types';
-import { ActionButton } from '@/components/ui/ActionButton';
+import type { BusinessRow } from '@/types';
+import { actionsFor, toneClass, type StatusAction } from '@/lib/status';
+import { cls } from '@/lib/format';
 
 export function BusinessActions({
   business,
   actionId,
-  onUpdateStatus,
+  onAction,
+  size = 'sm',
 }: {
   business: BusinessRow;
   actionId: string;
-  onUpdateStatus: (business: BusinessRow, status: BusinessStatus) => void;
+  onAction: (business: BusinessRow, action: StatusAction) => void;
+  size?: 'sm' | 'md';
 }) {
-  const actions: BusinessStatus[] =
-    business.status === 'pending'
-      ? ['active', 'inactive']
-      : business.status === 'active'
-        ? ['inactive', 'archived']
-        : business.status === 'inactive'
-          ? ['active', 'archived']
-          : ['active'];
-
   return (
     <div className="flex flex-wrap gap-2">
-      {actions.map((status) => (
-        <ActionButton
-          key={status}
-          status={status}
-          loading={actionId === `${business.id}:${status}`}
-          disabled={business.status === status}
-          onClick={() => onUpdateStatus(business, status)}
-        />
-      ))}
+      {actionsFor(business.status).map((action) => {
+        const loading = actionId === `${business.id}:${action.to}`;
+        return (
+          <button
+            key={action.to}
+            onClick={() => onAction(business, action)}
+            disabled={Boolean(actionId)}
+            className={cls(toneClass[action.tone], size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9')}
+          >
+            <i className={cls(loading ? 'ri-loader-4-line animate-spin' : action.icon, 'text-sm')} aria-hidden="true" />
+            {action.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

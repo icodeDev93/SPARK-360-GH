@@ -53,7 +53,7 @@ const client = new pg.Client({
 try {
   console.log('Connecting to Supabase database...');
   await client.connect();
-  console.log('Applying fresh Bizzy App Business Management System schema...');
+  console.log('Applying fresh GeoStella Business Management System schema...');
   await client.query(sql);
   console.log('Fresh schema applied successfully.');
 } catch (error) {

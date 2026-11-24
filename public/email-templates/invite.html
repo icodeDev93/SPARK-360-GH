@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>You're invited to GeoStella</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f6f9;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f9;padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e5eb;border-radius:16px;overflow:hidden;">
+        <tr><td style="background:#2656de;padding:22px 28px;">
+          <span style="color:#ffffff;font-size:18px;font-weight:700;letter-spacing:-0.01em;">GeoStella</span>
+          <span style="color:#c1d4fe;font-size:13px;"> &nbsp;Business Management System</span>
+        </td></tr>
+        <tr><td style="padding:32px 28px 8px;">
+          <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#111827;">
+            {{ if .Data.name }}Hi {{ .Data.name }}, you{{ else }}You{{ end }}'ve been invited to {{ .Data.business_name }}
+          </h1>
+          <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#485468;">
+            {{ if .Data.invited_by }}{{ .Data.invited_by }} has{{ else }}You've been{{ end }} added you to the team on GeoStella.
+            Set your password to finish creating your account. You'll sign in with <strong style="color:#1e293b;">{{ .Email }}</strong>.
+          </p>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+            <tr><td style="background:#2656de;border-radius:10px;">
+              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 24px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">Set your password</a>
+            </td></tr>
+          </table>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#646f85;">
+            This link works once and expires in 24 hours. If it has expired, ask your business owner to resend the invite.
+          </p>
+          <p style="margin:0 0 24px;font-size:13px;line-height:1.6;color:#646f85;">
+            Button not working? Paste this into your browser:<br>
+            <a href="{{ .ConfirmationURL }}" style="color:#2656de;word-break:break-all;">{{ .ConfirmationURL }}</a>
+          </p>
+        </td></tr>
+        <tr><td style="padding:16px 28px;border-top:1px solid #eef0f4;font-size:12px;line-height:1.6;color:#96a0b2;">
+          Didn't expect this? You can ignore this email; no account will be activated.<br>
+          GeoStella Business Management System &middot; Powered by MovidaTech
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

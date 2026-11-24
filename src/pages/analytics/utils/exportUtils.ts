@@ -370,7 +370,7 @@ export function printAnalyticsPDF(
 
   // ── SVG bar chart ────────────────────────────────────────────────────────
   function barChart(data: { label: string; value: number }[], color: string, h = 200): string {
-    if (!data.length) return '<p style="font-size:12px;color:#94a3b8;padding:20px 0;text-align:center;">No data for this period</p>';
+    if (!data.length) return '<p style="font-size:12px;color:#96a0b2;padding:20px 0;text-align:center;">No data for this period</p>';
     const W = 680, H = h;
     const PL = 56, PR = 14, PT = 28, PB = 34;
     const cW = W - PL - PR, cH = H - PT - PB;
@@ -382,8 +382,8 @@ export function printAnalyticsPDF(
     // Gridlines + y-axis labels
     for (let i = 0; i <= 4; i++) {
       const y = PT + cH - (i / 4) * cH;
-      out += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${(W - PR).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${i === 0 ? '#cbd5e1' : '#f1f5f9'}" stroke-width="${i === 0 ? 1.5 : 1}"/>`;
-      out += `<text x="${(PL - 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="9" fill="#94a3b8" font-family="Arial,Helvetica,sans-serif">${fmtS((i / 4) * max)}</text>`;
+      out += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${(W - PR).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${i === 0 ? '#cdd3dc' : '#eef0f4'}" stroke-width="${i === 0 ? 1.5 : 1}"/>`;
+      out += `<text x="${(PL - 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="9" fill="#96a0b2" font-family="Arial,Helvetica,sans-serif">${fmtS((i / 4) * max)}</text>`;
     }
     // Bars + x-labels
     data.forEach((d, i) => {
@@ -393,34 +393,34 @@ export function printAnalyticsPDF(
       out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bW.toFixed(1)}" height="${bH.toFixed(1)}" fill="${color}" rx="3" opacity="0.88"/>`;
       if (bH > 22 && bW > 18)
         out += `<text x="${(x + bW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="8" fill="${color}" font-family="Arial" font-weight="700">${fmtS(d.value)}</text>`;
-      out += `<text x="${(x + bW / 2).toFixed(1)}" y="${(H - 3).toFixed(1)}" text-anchor="middle" font-size="8" fill="#64748b" font-family="Arial,Helvetica,sans-serif">${text(d.label)}</text>`;
+      out += `<text x="${(x + bW / 2).toFixed(1)}" y="${(H - 3).toFixed(1)}" text-anchor="middle" font-size="8" fill="#646f85" font-family="Arial,Helvetica,sans-serif">${text(d.label)}</text>`;
     });
     out += '</svg>';
     return out;
   }
 
   // ── Shared style tokens ──────────────────────────────────────────────────
-  const TH  = `padding:9px 12px;text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:nowrap;`;
+  const TH  = `padding:9px 12px;text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#96a0b2;background:#f7f8fa;border-bottom:1px solid #e2e5eb;white-space:nowrap;`;
   const THR = `${TH}text-align:right;`;
   const THC = `${TH}text-align:center;`;
-  const TD  = `padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#334155;font-size:12px;`;
+  const TD  = `padding:9px 12px;border-bottom:1px solid #eef0f4;color:#344054;font-size:12px;`;
   const TDR = `${TD}text-align:right;`;
   const TDC = `${TD}text-align:center;`;
-  const SEC = `background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:22px;`;
-  const SH  = `padding:14px 20px;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;`;
-  const ITH  = `padding:7px 7px;text-align:left;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:0.02em;color:#94a3b8;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:normal;`;
+  const SEC = `background:#fff;border:1px solid #e2e5eb;border-radius:12px;overflow:hidden;margin-bottom:22px;`;
+  const SH  = `padding:14px 20px;border-bottom:1px solid #eef0f4;display:flex;justify-content:space-between;align-items:center;`;
+  const ITH  = `padding:7px 7px;text-align:left;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:0.02em;color:#96a0b2;background:#f7f8fa;border-bottom:1px solid #e2e5eb;white-space:normal;`;
   const ITHR = `${ITH}text-align:right;`;
   const ITHC = `${ITH}text-align:center;`;
-  const ITD  = `padding:7px 7px;border-bottom:1px solid #f1f5f9;color:#334155;font-size:10px;line-height:1.25;`;
+  const ITD  = `padding:7px 7px;border-bottom:1px solid #eef0f4;color:#344054;font-size:10px;line-height:1.25;`;
   const ITDR = `${ITD}text-align:right;white-space:nowrap;`;
   const ITDC = `${ITD}text-align:center;`;
 
   // ── Component builders ───────────────────────────────────────────────────
   function kpi(lbl: string, val: string, sub: string, accent: string): string {
-    return `<div style="flex:1;min-width:130px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;border-left:4px solid ${accent};">
-      <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;margin-bottom:5px;">${text(lbl)}</div>
-      <div style="font-size:21px;font-weight:800;color:#0f172a;font-family:'Courier New',Courier,monospace;line-height:1.1;">${text(val)}</div>
-      <div style="font-size:11px;color:#64748b;margin-top:5px;">${text(sub)}</div>
+    return `<div style="flex:1;min-width:130px;background:#fff;border:1px solid #e2e5eb;border-radius:10px;padding:16px 18px;border-left:4px solid ${accent};">
+      <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#96a0b2;margin-bottom:5px;">${text(lbl)}</div>
+      <div style="font-size:21px;font-weight:800;color:#111827;font-family:'Courier New',Courier,monospace;line-height:1.1;">${text(val)}</div>
+      <div style="font-size:11px;color:#646f85;margin-top:5px;">${text(sub)}</div>
     </div>`;
   }
 
@@ -446,20 +446,20 @@ export function printAnalyticsPDF(
 
   // P&L income-statement row
   function plRow(
-    lbl: string, val: string, bold = false, color = '#334155',
+    lbl: string, val: string, bold = false, color = '#344054',
     topBorder = false, indent = false, muted = false,
   ): string {
     const bg = bold
-      ? (color === '#059669' ? '#f0fdf4' : color === '#e11d48' ? '#fff1f2' : '#f8fafc')
+      ? (color === '#059669' ? '#f0fdf4' : color === '#e11d48' ? '#fff1f2' : '#f7f8fa')
       : 'transparent';
     const fs   = bold ? '13px' : '12px';
     const fw   = bold ? '700' : indent ? '400' : '500';
-    const tc   = muted ? '#94a3b8' : bold ? color : '#334155';
-    const topB = topBorder ? 'border-top:2px solid #e2e8f0;' : '';
+    const tc   = muted ? '#96a0b2' : bold ? color : '#344054';
+    const topB = topBorder ? 'border-top:2px solid #e2e5eb;' : '';
     const pl   = indent ? 'padding-left:36px;' : '';
     return `<tr style="background:${bg};">
-      <td style="padding:10px 20px;font-size:${fs};font-weight:${fw};color:${tc};border-bottom:1px solid #f1f5f9;${topB}${pl}">${text(lbl)}</td>
-      <td style="padding:10px 20px;text-align:right;font-size:${fs};font-weight:${bold ? '800' : '600'};font-family:'Courier New',Courier,monospace;color:${color};border-bottom:1px solid #f1f5f9;${topB}">${text(val)}</td>
+      <td style="padding:10px 20px;font-size:${fs};font-weight:${fw};color:${tc};border-bottom:1px solid #eef0f4;${topB}${pl}">${text(lbl)}</td>
+      <td style="padding:10px 20px;text-align:right;font-size:${fs};font-weight:${bold ? '800' : '600'};font-family:'Courier New',Courier,monospace;color:${color};border-bottom:1px solid #eef0f4;${topB}">${text(val)}</td>
     </tr>`;
   }
 
@@ -489,7 +489,7 @@ export function printAnalyticsPDF(
   if (isOverview) {
     body += `
     <div style="display:flex;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
-      ${kpi('Total Revenue',  fmt(totalRevenue),  `${completed.length} completed sales`,             '#4f46e5')}
+      ${kpi('Total Revenue',  fmt(totalRevenue),  `${completed.length} completed sales`,             '#2656de')}
       ${kpi('Total Expenses', fmt(totalExpenses), `${expenses.length} expense records`,              '#e11d48')}
       ${kpi('Net Profit',     fmt(netProfit),     `Margin: ${netMargin.toFixed(1)}%`,                netProfit >= 0 ? '#059669' : '#e11d48')}
       ${kpi('Customer Receivables', fmt(totalReceivables), `${creditInvoices.length} open invoices`, '#7c3aed')}
@@ -499,9 +499,9 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Daily Revenue Trend</h3>
-        <span style="font-size:11px;color:#64748b;">${text(label)} - ${dailyRevenue.length} data points</span>
+        <span style="font-size:11px;color:#646f85;">${text(label)} - ${dailyRevenue.length} data points</span>
       </div>
-      <div style="padding:16px 20px;">${barChart(dailyRevenue.map((d) => ({ label: sd(d.date), value: d.revenue })), '#4f46e5', 200)}</div>
+      <div style="padding:16px 20px;">${barChart(dailyRevenue.map((d) => ({ label: sd(d.date), value: d.revenue })), '#2656de', 200)}</div>
     </div>` : ''}
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px;">
@@ -515,13 +515,13 @@ export function printAnalyticsPDF(
             <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
               <td style="${TD}font-weight:600;">${p.method}</td>
               <td style="${TDC}">${p.count}</td>
-              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(p.amount)}</td>
-              <td style="${TDR}color:#64748b;">${pct(p.amount, totalRevenue)}</td>
+              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#2656de;">${fmt(p.amount)}</td>
+              <td style="${TDR}color:#646f85;">${pct(p.amount, totalRevenue)}</td>
             </tr>`).join('')}
           </tbody>
-          <tfoot><tr style="background:#f8fafc;border-top:2px solid #e2e8f0;">
+          <tfoot><tr style="background:#f7f8fa;border-top:2px solid #e2e5eb;">
             <td style="${TD}font-weight:700;color:#1e293b;" colspan="2">Total</td>
-            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(totalRevenue)}</td>
+            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#2656de;">${fmt(totalRevenue)}</td>
             <td style="${TDR}font-weight:700;">100%</td>
           </tr></tfoot>
         </table>
@@ -532,16 +532,16 @@ export function printAnalyticsPDF(
         <table style="width:100%;border-collapse:collapse;">
           <tbody>
             ${[
-              ['Revenue',                 fmt(totalRevenue),  '#4f46e5', false],
-              ['Cost of Goods (COGS)',    `(${fmt(totalCOGS)})`, '#64748b', false],
+              ['Revenue',                 fmt(totalRevenue),  '#2656de', false],
+              ['Cost of Goods (COGS)',    `(${fmt(totalCOGS)})`, '#646f85', false],
               ['Gross Profit',            fmt(grossProfit),   '#059669', true],
-              ['Operating Expenses',      `(${fmt(totalExpenses)})`, '#64748b', false],
+              ['Operating Expenses',      `(${fmt(totalExpenses)})`, '#646f85', false],
               ['Net Profit',              fmt(netProfit),     netProfit >= 0 ? '#059669' : '#e11d48', true],
-              ['Gross Margin %',          `${grossMargin.toFixed(1)}%`, '#64748b', false],
+              ['Gross Margin %',          `${grossMargin.toFixed(1)}%`, '#646f85', false],
               ['Net Margin %',            `${netMargin.toFixed(1)}%`,   netProfit >= 0 ? '#059669' : '#e11d48', false],
             ].map(([l, v, c, b]) => `
-            <tr style="background:${b ? '#f8fafc' : '#fff'};">
-              <td style="${TD}font-weight:${b ? 700 : 500};color:${b ? '#1e293b' : '#334155'};">${l}</td>
+            <tr style="background:${b ? '#f7f8fa' : '#fff'};">
+              <td style="${TD}font-weight:${b ? 700 : 500};color:${b ? '#1e293b' : '#344054'};">${l}</td>
               <td style="${TDR}font-weight:${b ? 800 : 600};font-family:'Courier New',monospace;color:${c};">${v}</td>
             </tr>`).join('')}
           </tbody>
@@ -552,15 +552,15 @@ export function printAnalyticsPDF(
 
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px;">
       ${[
-        ['Completed',   `${completed.length}`,                                                                '#4f46e5'],
+        ['Completed',   `${completed.length}`,                                                                '#2656de'],
         ['Refunded',    `${sales.filter((s) => s.status === 'refunded').length}`,                             '#e11d48'],
         ['Units Sold',  `${completed.reduce((s, t) => s + t.items.reduce((is, it) => is + it.qty, 0), 0)}`,  '#7c3aed'],
         ['Gross Margin',`${grossMargin.toFixed(1)}%`,                                                         '#059669'],
         ['Net Margin',  `${netMargin.toFixed(1)}%`,                                                           netProfit >= 0 ? '#059669' : '#e11d48'],
       ].map(([l, v, c]) => `
-      <div style="flex:1;min-width:90px;text-align:center;padding:14px 10px;background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;">
+      <div style="flex:1;min-width:90px;text-align:center;padding:14px 10px;background:#f7f8fa;border-radius:10px;border:1px solid #e2e5eb;">
         <div style="font-size:21px;font-weight:800;color:${c};font-family:'Courier New',monospace;">${v}</div>
-        <div style="font-size:10px;color:#94a3b8;margin-top:5px;text-transform:uppercase;letter-spacing:0.05em;">${l}</div>
+        <div style="font-size:10px;color:#96a0b2;margin-top:5px;text-transform:uppercase;letter-spacing:0.05em;">${l}</div>
       </div>`).join('')}
     </div>
 
@@ -568,7 +568,7 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Sales by Cashier</h3>
-        <span style="font-size:11px;color:#64748b;">${cashierPerf.length} cashier${cashierPerf.length !== 1 ? 's' : ''}</span>
+        <span style="font-size:11px;color:#646f85;">${cashierPerf.length} cashier${cashierPerf.length !== 1 ? 's' : ''}</span>
       </div>
       <table style="width:100%;border-collapse:collapse;">
         <thead><tr>
@@ -580,9 +580,9 @@ export function printAnalyticsPDF(
           <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
             <td style="${TD}font-weight:600;">${c.name}</td>
             <td style="${TDC}">${c.count}</td>
-            <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(c.revenue)}</td>
-            <td style="${TDR}font-family:'Courier New',monospace;color:#64748b;">${fmt(c.count > 0 ? c.revenue / c.count : 0)}</td>
-            <td style="${TDR}color:#64748b;">${pct(c.revenue, totalRevenue)}</td>
+            <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#2656de;">${fmt(c.revenue)}</td>
+            <td style="${TDR}font-family:'Courier New',monospace;color:#646f85;">${fmt(c.count > 0 ? c.revenue / c.count : 0)}</td>
+            <td style="${TDR}color:#646f85;">${pct(c.revenue, totalRevenue)}</td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -595,28 +595,28 @@ export function printAnalyticsPDF(
   if (isProfit) {
     body += `
     <div style="display:flex;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
-      ${kpi('Total Revenue', fmt(totalRevenue), `${completed.length} transactions`, '#4f46e5')}
+      ${kpi('Total Revenue', fmt(totalRevenue), `${completed.length} transactions`, '#2656de')}
       ${kpi('COGS',          fmt(totalCOGS),    `Ratio: ${pct(totalCOGS, totalRevenue)}`,     '#f97316')}
       ${kpi('Gross Profit',  fmt(grossProfit),  `Margin: ${grossMargin.toFixed(1)}%`,          '#059669')}
       ${kpi('Net Profit',    fmt(netProfit),    `Margin: ${netMargin.toFixed(1)}%`,            netProfit >= 0 ? '#059669' : '#e11d48')}
     </div>
 
     <div style="${SEC}">
-      <div style="background:#0f172a;padding:15px 20px;">
+      <div style="background:#111827;padding:15px 20px;">
         <div style="font-size:12px;font-weight:700;color:#fff;letter-spacing:0.06em;text-transform:uppercase;">Income Statement</div>
-        <div style="font-size:10px;color:#94a3b8;margin-top:3px;">Period: ${label}</div>
+        <div style="font-size:10px;color:#96a0b2;margin-top:3px;">Period: ${label}</div>
       </div>
       <table style="width:100%;border-collapse:collapse;">
         <tbody>
-          ${plRow('Revenue',                         fmt(totalRevenue),    false, '#4f46e5')}
-          ${plRow('Cost of Goods Sold (COGS)',        `(${fmt(totalCOGS)})`, false, '#64748b')}
+          ${plRow('Revenue',                         fmt(totalRevenue),    false, '#2656de')}
+          ${plRow('Cost of Goods Sold (COGS)',        `(${fmt(totalCOGS)})`, false, '#646f85')}
           ${plRow('GROSS PROFIT',                    fmt(grossProfit),     true,  grossProfit >= 0 ? '#059669' : '#e11d48', true)}
-          ${plRow('Gross Margin',                    `${grossMargin.toFixed(2)}%`, false, '#64748b', false, true, true)}
-          <tr><td colspan="2" style="padding:2px;background:#f8fafc;"></td></tr>
-          ${plRow('Operating Expenses',              `(${fmt(totalExpenses)})`, false, '#64748b')}
-          ${expByCategory.map((e) => plRow(e.category, `(${fmt(e.amount)})`, false, '#94a3b8', false, true, true)).join('')}
+          ${plRow('Gross Margin',                    `${grossMargin.toFixed(2)}%`, false, '#646f85', false, true, true)}
+          <tr><td colspan="2" style="padding:2px;background:#f7f8fa;"></td></tr>
+          ${plRow('Operating Expenses',              `(${fmt(totalExpenses)})`, false, '#646f85')}
+          ${expByCategory.map((e) => plRow(e.category, `(${fmt(e.amount)})`, false, '#96a0b2', false, true, true)).join('')}
           ${plRow('NET PROFIT',                      fmt(netProfit),       true,  netProfit >= 0 ? '#059669' : '#e11d48', true)}
-          ${plRow('Net Margin',                      `${netMargin.toFixed(2)}%`, false, '#64748b', false, true, true)}
+          ${plRow('Net Margin',                      `${netMargin.toFixed(2)}%`, false, '#646f85', false, true, true)}
         </tbody>
       </table>
     </div>
@@ -627,30 +627,30 @@ export function printAnalyticsPDF(
       <div style="${SEC}margin-bottom:0;">
         <div style="${SH}">
           <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Revenue Trend</h3>
-          <span style="font-size:11px;color:#64748b;">${label}</span>
+          <span style="font-size:11px;color:#646f85;">${label}</span>
         </div>
-        <div style="padding:16px 20px;">${barChart(dailyRevenue.map((d) => ({ label: sd(d.date), value: d.revenue })), '#4f46e5', 180)}</div>
+        <div style="padding:16px 20px;">${barChart(dailyRevenue.map((d) => ({ label: sd(d.date), value: d.revenue })), '#2656de', 180)}</div>
       </div>` : '<div></div>'}
 
       <div style="${SEC}margin-bottom:0;">
         <div style="${SH}"><h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Expense Breakdown</h3></div>
         <div style="padding:16px 20px;">
           ${expByCategory.length === 0
-            ? '<p style="font-size:12px;color:#94a3b8;text-align:center;padding:20px 0;">No expenses</p>'
+            ? '<p style="font-size:12px;color:#96a0b2;text-align:center;padding:20px 0;">No expenses</p>'
             : expByCategory.map((e, i) => {
-                const COLORS = ['#4f46e5','#e11d48','#059669','#d97706','#7c3aed','#0891b2','#ea580c','#0f766e'];
+                const COLORS = ['#2656de','#e11d48','#059669','#d97706','#7c3aed','#0891b2','#ea580c','#0f766e'];
                 const c = COLORS[i % COLORS.length];
                 const w = totalExpenses > 0 ? (e.amount / totalExpenses) * 100 : 0;
                 return `
                 <div style="margin-bottom:11px;">
                   <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;">
-                    <span style="color:#334155;font-weight:600;">${e.category}</span>
-                    <span style="color:#64748b;font-family:'Courier New',monospace;">${fmt(e.amount)}</span>
+                    <span style="color:#344054;font-weight:600;">${e.category}</span>
+                    <span style="color:#646f85;font-family:'Courier New',monospace;">${fmt(e.amount)}</span>
                   </div>
-                  <div style="width:100%;height:8px;background:#f1f5f9;border-radius:4px;overflow:hidden;">
+                  <div style="width:100%;height:8px;background:#eef0f4;border-radius:4px;overflow:hidden;">
                     <div style="width:${w.toFixed(1)}%;height:100%;background:${c};border-radius:4px;"></div>
                   </div>
-                  <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${w.toFixed(0)}% of total</div>
+                  <div style="font-size:10px;color:#96a0b2;margin-top:2px;">${w.toFixed(0)}% of total</div>
                 </div>`;
               }).join('')}
         </div>
@@ -662,8 +662,8 @@ export function printAnalyticsPDF(
       ${[
         ['Gross Margin',  `${grossMargin.toFixed(1)}%`, 'Revenue − COGS',    grossMargin >= 30 ? '#059669' : grossMargin >= 15 ? '#d97706' : '#e11d48'],
         ['Net Margin',    `${netMargin.toFixed(1)}%`,   'After all costs',   netMargin   >= 15 ? '#059669' : netMargin   >= 5  ? '#d97706' : '#e11d48'],
-        ['Expense Ratio', `${pct(totalExpenses, totalRevenue)}`, 'Expenses ÷ Revenue', '#64748b'],
-        ['COGS Ratio',    `${pct(totalCOGS,     totalRevenue)}`, 'COGS ÷ Revenue',     '#64748b'],
+        ['Expense Ratio', `${pct(totalExpenses, totalRevenue)}`, 'Expenses ÷ Revenue', '#646f85'],
+        ['COGS Ratio',    `${pct(totalCOGS,     totalRevenue)}`, 'COGS ÷ Revenue',     '#646f85'],
       ].map(([l, v, s, c]) => kpi(l as string, v as string, s as string, c as string)).join('')}
     </div>`;
   }
@@ -675,7 +675,7 @@ export function printAnalyticsPDF(
     const totalUnits = completed.reduce((s, t) => s + t.items.reduce((is, it) => is + it.qty, 0), 0);
     body += `
     <div style="display:flex;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
-      ${kpi('Total Revenue', fmt(totalRevenue), `From ${topProducts.length} products`, '#4f46e5')}
+      ${kpi('Total Revenue', fmt(totalRevenue), `From ${topProducts.length} products`, '#2656de')}
       ${kpi('Gross Profit',  fmt(grossProfit),  `Margin: ${grossMargin.toFixed(1)}%`,  '#059669')}
       ${kpi('Top Product',   topProducts[0]?.name.split(' ').slice(0, 2).join(' ') || '-', topProducts[0] ? `${fmt(topProducts[0].revenue)} revenue` : '-', '#7c3aed')}
       ${kpi('Units Sold',    `${totalUnits}`,   'Total units',                          '#d97706')}
@@ -685,7 +685,7 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Revenue by Product - Top 10</h3>
-        <span style="font-size:11px;color:#64748b;">${label}</span>
+        <span style="font-size:11px;color:#646f85;">${label}</span>
       </div>
       <div style="padding:16px 20px;">
         ${barChart(topProducts.slice(0, 10).map((p) => ({ label: p.name.split(' ').slice(0, 2).join(' '), value: p.revenue })), '#7c3aed', 190)}
@@ -695,7 +695,7 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Product Performance</h3>
-        <span style="font-size:11px;color:#64748b;">${topProducts.length} products - ${text(label)}</span>
+        <span style="font-size:11px;color:#646f85;">${topProducts.length} products - ${text(label)}</span>
       </div>
       <table style="width:100%;border-collapse:collapse;">
         <thead><tr>
@@ -714,23 +714,23 @@ export function printAnalyticsPDF(
             return `
             <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
               <td style="${TDC}">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:${i < 3 ? '#4f46e5' : '#e2e8f0'};color:${i < 3 ? '#fff' : '#64748b'};font-size:9px;font-weight:700;">${i + 1}</span>
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:${i < 3 ? '#2656de' : '#e2e5eb'};color:${i < 3 ? '#fff' : '#646f85'};font-size:9px;font-weight:700;">${i + 1}</span>
               </td>
               <td style="${TD}font-weight:600;color:#1e293b;">${p.name}</td>
               <td style="${TDC}">${p.qty}</td>
-              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(p.revenue)}</td>
-              <td style="${TDR}font-family:'Courier New',monospace;color:#64748b;">${fmt(p.cost)}</td>
+              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#2656de;">${fmt(p.revenue)}</td>
+              <td style="${TDR}font-family:'Courier New',monospace;color:#646f85;">${fmt(p.cost)}</td>
               <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#059669;">${fmt(profit)}</td>
               <td style="${TDR}">${marginBadge(margin)}</td>
             </tr>`;
           }).join('')}
         </tbody>
-        <tfoot style="background:#f8fafc;border-top:2px solid #e2e8f0;">
+        <tfoot style="background:#f7f8fa;border-top:2px solid #e2e5eb;">
           <tr>
             <td colspan="2" style="${TD}font-weight:700;color:#1e293b;">TOTAL</td>
             <td style="${TDC}font-weight:700;">${topProducts.reduce((s, p) => s + p.qty, 0)}</td>
-            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(totalRevenue)}</td>
-            <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#64748b;">${fmt(totalCOGS)}</td>
+            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#2656de;">${fmt(totalRevenue)}</td>
+            <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#646f85;">${fmt(totalCOGS)}</td>
             <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#059669;">${fmt(grossProfit)}</td>
             <td style="${TDR}font-weight:700;">${grossMargin.toFixed(1)}%</td>
           </tr>
@@ -745,7 +745,7 @@ export function printAnalyticsPDF(
   if (isCustomers) {
     body += `
     <div style="display:flex;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
-      ${kpi('Total Revenue', fmt(totalRevenue), `${completed.length} transactions`, '#4f46e5')}
+      ${kpi('Total Revenue', fmt(totalRevenue), `${completed.length} transactions`, '#2656de')}
       ${kpi('Cashiers Active', `${cashierPerf.length}`, 'In this period', '#7c3aed')}
       ${kpi('Avg. Sale', fmt(completed.length > 0 ? totalRevenue / completed.length : 0), 'Per transaction', '#d97706')}
       ${kpi('Refunds', `${sales.filter((s) => s.status === 'refunded').length}`, 'Refunded transactions', '#e11d48')}
@@ -774,7 +774,7 @@ export function printAnalyticsPDF(
               <td style="${TD}font-weight:600;">${c.name}</td>
               <td style="${TDC}">${c.count}</td>
               <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#059669;">${fmt(c.revenue)}</td>
-              <td style="${TDR}font-family:'Courier New',monospace;color:#64748b;">${fmt(c.count > 0 ? c.revenue / c.count : 0)}</td>
+              <td style="${TDR}font-family:'Courier New',monospace;color:#646f85;">${fmt(c.count > 0 ? c.revenue / c.count : 0)}</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -792,8 +792,8 @@ export function printAnalyticsPDF(
             <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
               <td style="${TD}font-weight:600;">${p.method}</td>
               <td style="${TDC}">${p.count}</td>
-              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(p.amount)}</td>
-              <td style="${TDR}color:#64748b;">${pct(p.amount, totalRevenue)}</td>
+              <td style="${TDR}font-weight:700;font-family:'Courier New',monospace;color:#2656de;">${fmt(p.amount)}</td>
+              <td style="${TDR}color:#646f85;">${pct(p.amount, totalRevenue)}</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -808,7 +808,7 @@ export function printAnalyticsPDF(
   if (isReceivables) {
     body += `
     <div style="display:flex;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
-      ${kpi('Credit Invoices', `${creditInvoices.length}`, 'Outstanding invoices', '#4f46e5')}
+      ${kpi('Credit Invoices', `${creditInvoices.length}`, 'Outstanding invoices', '#2656de')}
       ${kpi('Customers', `${receivableCustomers}`, 'With receivables', '#7c3aed')}
       ${kpi('Invoice Value', fmt(totalCreditValue), 'Original credit total', '#d97706')}
       ${kpi('Total Receivable', fmt(totalReceivables), 'Balance still unpaid', '#e11d48')}
@@ -817,7 +817,7 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Customer Receivables</h3>
-        <span style="font-size:11px;color:#64748b;">${creditInvoices.length} invoice${creditInvoices.length !== 1 ? 's' : ''} - ${text(label)}</span>
+        <span style="font-size:11px;color:#646f85;">${creditInvoices.length} invoice${creditInvoices.length !== 1 ? 's' : ''} - ${text(label)}</span>
       </div>
       <table style="width:100%;border-collapse:collapse;">
         <thead><tr>
@@ -831,22 +831,22 @@ export function printAnalyticsPDF(
         </tr></thead>
         <tbody>
           ${creditInvoices.length === 0
-            ? `<tr><td colspan="7" style="${TDC}padding:24px;color:#94a3b8;">No customer receivables found for this date range</td></tr>`
+            ? `<tr><td colspan="7" style="${TDC}padding:24px;color:#96a0b2;">No customer receivables found for this date range</td></tr>`
             : creditInvoices.map((inv, i) => `
             <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
               <td style="${TD}font-weight:700;font-family:'Courier New',monospace;color:#1e293b;">${inv.invoiceNo}</td>
               <td style="${TD}">${sd(inv.date)}</td>
               <td style="${TD}font-weight:600;color:#1e293b;">${inv.customerName}</td>
-              <td style="${TDR}font-family:'Courier New',monospace;color:#334155;">${fmt(inv.netSales)}</td>
+              <td style="${TDR}font-family:'Courier New',monospace;color:#344054;">${fmt(inv.netSales)}</td>
               <td style="${TDR}font-family:'Courier New',monospace;color:#059669;">${fmt(inv.amountPaid)}</td>
               <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#e11d48;">${fmt(inv.balanceDue)}</td>
               <td style="${TDC}">${badge('Credit', '#fef3c7', '#b45309')}</td>
             </tr>`).join('')}
         </tbody>
-        <tfoot style="background:#f8fafc;border-top:2px solid #e2e8f0;">
+        <tfoot style="background:#f7f8fa;border-top:2px solid #e2e5eb;">
           <tr>
             <td colspan="3" style="${TD}font-weight:700;color:#1e293b;">TOTAL</td>
-            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#334155;">${fmt(totalCreditValue)}</td>
+            <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#344054;">${fmt(totalCreditValue)}</td>
             <td style="${TDR}font-weight:800;font-family:'Courier New',monospace;color:#059669;">${fmt(totalCreditPaid)}</td>
             <td style="${TDR}font-weight:900;font-family:'Courier New',monospace;color:#e11d48;">${fmt(totalReceivables)}</td>
             <td style="${TDC}"></td>
@@ -867,7 +867,7 @@ export function printAnalyticsPDF(
 
     body += `
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px;">
-      ${kpi('Total Products', `${invItems.length}`, 'Products tracked',       '#4f46e5')}
+      ${kpi('Total Products', `${invItems.length}`, 'Products tracked',       '#2656de')}
       ${kpi('Stock Value',    fmt(totalValue),      'At cost price',          '#059669')}
       ${kpi('Retail Value',   fmt(totalRetailValue), 'At selling price',      '#7c3aed')}
       ${kpi('Low Stock',      `${lowStock}`,         'At or below reorder',   '#d97706')}
@@ -887,7 +887,7 @@ export function printAnalyticsPDF(
     <div style="${SEC}">
       <div style="${SH}">
         <h3 style="font-size:13px;font-weight:700;color:#1e293b;margin:0;">Inventory Status</h3>
-        <span style="font-size:11px;color:#64748b;">${invItems.length} items</span>
+        <span style="font-size:11px;color:#646f85;">${invItems.length} items</span>
       </div>
       <table style="width:100%;border-collapse:collapse;">
         <thead><tr>
@@ -903,22 +903,22 @@ export function printAnalyticsPDF(
             return `
             <tr style="background:${i % 2 ? '#fafafa' : '#fff'};">
               <td style="${ITD}font-weight:700;color:#1e293b;overflow-wrap:anywhere;">${item.productName}</td>
-              <td style="${ITD}font-family:'Courier New',monospace;color:#64748b;font-size:9px;overflow-wrap:anywhere;">${item.itemId}</td>
-              <td style="${ITD}color:#64748b;overflow-wrap:anywhere;">${item.category}</td>
+              <td style="${ITD}font-family:'Courier New',monospace;color:#646f85;font-size:9px;overflow-wrap:anywhere;">${item.itemId}</td>
+              <td style="${ITD}color:#646f85;overflow-wrap:anywhere;">${item.category}</td>
               <td style="${ITDR}font-weight:700;">${item.currentStock}</td>
-              <td style="${ITDR}color:#64748b;">${item.reorderLevel}</td>
-              <td style="${ITDR}font-family:'Courier New',monospace;color:#64748b;">${fmt(item.costPrice)}</td>
-              <td style="${ITDR}font-family:'Courier New',monospace;color:#4f46e5;">${fmt(item.sellingPrice)}</td>
+              <td style="${ITDR}color:#646f85;">${item.reorderLevel}</td>
+              <td style="${ITDR}font-family:'Courier New',monospace;color:#646f85;">${fmt(item.costPrice)}</td>
+              <td style="${ITDR}font-family:'Courier New',monospace;color:#2656de;">${fmt(item.sellingPrice)}</td>
               <td style="${ITDR}font-weight:700;font-family:'Courier New',monospace;">${fmt(value)}</td>
               <td style="${ITDR}font-weight:700;font-family:'Courier New',monospace;color:#7c3aed;">${fmt(retailValue)}</td>
               <td style="${ITDC}">${statusBadge(item.stockStatus)}</td>
             </tr>`;
           }).join('')}
         </tbody>
-        <tfoot style="background:#f8fafc;border-top:2px solid #e2e8f0;">
+        <tfoot style="background:#f7f8fa;border-top:2px solid #e2e5eb;">
           <tr>
             <td colspan="7" style="${ITD}font-weight:700;color:#1e293b;">Total Stock Value</td>
-            <td style="${ITDR}font-weight:800;font-family:'Courier New',monospace;color:#4f46e5;">${fmt(totalValue)}</td>
+            <td style="${ITDR}font-weight:800;font-family:'Courier New',monospace;color:#2656de;">${fmt(totalValue)}</td>
             <td style="${ITDR}font-weight:800;font-family:'Courier New',monospace;color:#7c3aed;">${fmt(totalRetailValue)}</td>
             <td style="${ITDC}"></td>
           </tr>
@@ -941,26 +941,26 @@ export function printAnalyticsPDF(
   </style>
 </head>
 <body>
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:16px;border-bottom:3px solid #4f46e5;margin-bottom:22px;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:16px;border-bottom:3px solid #2656de;margin-bottom:22px;">
     <div style="display:flex;align-items:center;gap:12px;">
-      <div style="width:42px;height:42px;background:#fff;border:1px solid #dbe3f0;border-radius:10px;padding:4px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#4f46e5;flex-shrink:0;">${reportLogoMarkup}</div>
+      <div style="width:42px;height:42px;background:#fff;border:1px solid #dbe3f0;border-radius:10px;padding:4px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#2656de;flex-shrink:0;">${reportLogoMarkup}</div>
       <div>
-        <div style="font-size:20px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;line-height:1.1;">${text(reportBusinessName)}</div>
-        ${reportBusinessContact ? `<div style="font-size:10px;color:#64748b;margin-top:2px;max-width:430px;">${text(reportBusinessContact)}</div>` : ''}
+        <div style="font-size:20px;font-weight:800;color:#111827;letter-spacing:-0.02em;line-height:1.1;">${text(reportBusinessName)}</div>
+        ${reportBusinessContact ? `<div style="font-size:10px;color:#646f85;margin-top:2px;max-width:430px;">${text(reportBusinessContact)}</div>` : ''}
       </div>
     </div>
     <div style="text-align:right;">
-      <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:4px;">${text(tab)} Report</div>
-      <div style="font-size:11px;color:#64748b;">Period: <strong>${text(label)}</strong></div>
-      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">Generated: ${text(now)}</div>
+      <div style="font-size:17px;font-weight:800;color:#111827;margin-bottom:4px;">${text(tab)} Report</div>
+      <div style="font-size:11px;color:#646f85;">Period: <strong>${text(label)}</strong></div>
+      <div style="font-size:10px;color:#96a0b2;margin-top:2px;">Generated: ${text(now)}</div>
     </div>
   </div>
 
   ${body}
 
-  <div style="margin-top:34px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
-    <span style="font-size:10px;color:#94a3b8;">${text(reportBusinessName)} - Confidential - Internal Use Only</span>
-    <span style="font-size:10px;color:#94a3b8;">${text(tab)} - ${text(label)}</span>
+  <div style="margin-top:34px;padding-top:12px;border-top:1px solid #e2e5eb;display:flex;justify-content:space-between;align-items:center;">
+    <span style="font-size:10px;color:#96a0b2;">${text(reportBusinessName)} - Confidential - Internal Use Only</span>
+    <span style="font-size:10px;color:#96a0b2;">${text(tab)} - ${text(label)}</span>
   </div>
 
 </body>

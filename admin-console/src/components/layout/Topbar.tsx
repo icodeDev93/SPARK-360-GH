@@ -1,56 +1,56 @@
-import type { Session } from '@supabase/supabase-js';
+import { useEffect, useState } from 'react';
 import { navItems, type PageKey } from '@/lib/nav';
-import { initials, titleCase } from '@/lib/format';
-import type { PlatformAdminRow } from '@/types';
+import { initials, timeAgo } from '@/lib/format';
+import { BrandMark } from '@/components/ui/BrandMark';
 
 export function Topbar({
   page,
-  session,
-  admin,
+  email,
+  loading,
+  lastLoadedAt,
   onRefresh,
   onSignOut,
 }: {
   page: PageKey;
-  session: Session;
-  admin: PlatformAdminRow | null;
+  email: string;
+  loading: boolean;
+  lastLoadedAt: number | null;
   onRefresh: () => void;
   onSignOut: () => void;
 }) {
   const current = navItems.find((item) => item.key === page);
+  // re-render every 30s so "updated x min ago" stays honest
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-slate-200 bg-white/80 px-4 backdrop-blur-md lg:px-8">
-      <div>
-        <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{current?.label}</h1>
-        <p className="text-xs font-medium text-slate-400">Platform controls for business approval and access.</p>
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onRefresh}
-          className="hidden h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 sm:flex"
-        >
-          <i className="ri-refresh-line" />
-          Refresh
-        </button>
-        <div className="hidden h-9 w-px bg-slate-200 sm:block" />
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 text-xs font-extrabold text-white">
-            {initials(session.user.email ?? 'Admin')}
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-sm font-bold text-slate-800">{session.user.email}</p>
-            <p className="text-xs font-semibold text-slate-400">
-              {admin?.role ? titleCase(admin.role.replace('_', ' ')) : 'Platform Admin'}
-            </p>
-          </div>
+    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        <BrandMark className="h-8 w-8 lg:hidden" />
+        <div className="min-w-0">
+          <h1 className="truncate text-[17px] font-bold leading-tight text-slate-900">{current?.label}</h1>
+          <p className="hidden truncate text-xs text-slate-500 sm:block">{current?.description}</p>
         </div>
-        <button
-          onClick={onSignOut}
-          title="Sign out"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-        >
-          <i className="ri-logout-box-r-line text-lg" />
+      </div>
+      <div className="flex items-center gap-2">
+        {lastLoadedAt && (
+          <span className="hidden text-xs text-slate-500 md:inline" aria-live="polite">
+            Updated {timeAgo(lastLoadedAt)}
+          </span>
+        )}
+        <button onClick={onRefresh} disabled={loading} className="btn-secondary h-9" title="Reload platform data">
+          <i className={loading ? 'ri-loader-4-line animate-spin' : 'ri-refresh-line'} aria-hidden="true" />
+          <span className="hidden sm:inline">Refresh</span>
         </button>
+        <div className="flex items-center gap-1 lg:hidden">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">{initials(email || 'Admin')}</div>
+          <button onClick={onSignOut} aria-label="Sign out" className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+            <i className="ri-logout-box-r-line text-lg" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </header>
   );

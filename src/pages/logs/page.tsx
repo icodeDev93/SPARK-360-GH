@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { ROLE_LABELS, useAuth } from '@/hooks/useAuth';
 import { cleanLogText, type LogCategory, type LogAction, type LogChange } from '@/lib/activityLog';
 import { saveLocalCollection } from '@/lib/localCache';
+import { reportAppError } from '@/lib/appErrors';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { printHtml } from '@/lib/printDocument';
 
@@ -162,17 +163,17 @@ function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, business
   <title>Activity Log Report</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 28px; font-family: Arial, sans-serif; color: #0f172a; background: #fff; }
-    .header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px; }
+    body { margin: 0; padding: 28px; font-family: Arial, sans-serif; color: #111827; background: #fff; }
+    .header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; border-bottom: 2px solid #e2e5eb; padding-bottom: 16px; margin-bottom: 18px; }
     h1 { margin: 0; font-size: 22px; line-height: 1.2; }
-    .meta { margin-top: 6px; color: #64748b; font-size: 12px; line-height: 1.5; }
-    .badge { display: inline-block; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .meta { margin-top: 6px; color: #646f85; font-size: 12px; line-height: 1.5; }
+    .badge { display: inline-block; border: 1px solid #c1d4fe; background: #eff4ff; color: #1e44bc; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    th { text-align: left; background: #f8fafc; color: #475569; padding: 8px; border: 1px solid #e2e8f0; text-transform: uppercase; letter-spacing: .03em; }
-    td { padding: 8px; border: 1px solid #e2e8f0; vertical-align: top; line-height: 1.35; }
+    th { text-align: left; background: #f7f8fa; color: #485468; padding: 8px; border: 1px solid #e2e5eb; text-transform: uppercase; letter-spacing: .03em; }
+    td { padding: 8px; border: 1px solid #e2e5eb; vertical-align: top; line-height: 1.35; }
     tr { break-inside: avoid; }
-    .muted { color: #64748b; }
-    .empty { text-align: center; color: #94a3b8; padding: 40px; border: 1px dashed #cbd5e1; border-radius: 12px; }
+    .muted { color: #646f85; }
+    .empty { text-align: center; color: #96a0b2; padding: 40px; border: 1px dashed #cdd3dc; border-radius: 12px; }
     @media print {
       body { padding: 18px; }
       .no-print { display: none; }
@@ -191,7 +192,7 @@ function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, business
         <div><strong>Total Rows:</strong> ${reportRows.length}</div>
       </div>
     </div>
-    <div class="badge">Bizzy App Business Management System</div>
+    <div class="badge">GeoStella Business Management System</div>
   </div>
 
   ${reportRows.length === 0 ? '<div class="empty">No log entries found for the selected filters.</div>' : `
@@ -272,7 +273,7 @@ export default function LogsPage() {
         return;
       }
       setLoading(true);
-      let query = supabase
+      let query = api
         .from('user_logs')
         .select('*', { count: 'exact' })
         .eq('business_id', activeBusinessId)
@@ -292,18 +293,20 @@ export default function LogsPage() {
         setLogs(nextLogs);
         setTotalCount(count ?? 0);
         saveLocalCollection('user_logs', nextLogs);
+      } else if (error) {
+        reportAppError('Activity logs could not be loaded', error);
       }
       setLoading(false);
     };
 
     const timer = window.setTimeout(loadPage, 250);
 
-    const channel = supabase
+    const channel = api
       .channel(`user_logs_${activeBusinessId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_logs', filter: `business_id=eq.${activeBusinessId}` }, loadPage)
       .subscribe();
 
-    return () => { window.clearTimeout(timer); supabase.removeChannel(channel); };
+    return () => { window.clearTimeout(timer); api.removeChannel(channel); };
   }, [actionFilter, activeBusinessId, catFilter, dateFrom, dateTo, page, search]);
 
   const categoryOptions = useMemo(() => {
@@ -357,12 +360,14 @@ export default function LogsPage() {
 
   const handleDelete = async (logId: string) => {
     if (currentUser?.role !== 'owner') return;
-    const { error } = await supabase.from('user_logs').delete().eq('id', logId);
+    const { error } = await api.from('user_logs').delete().eq('id', logId);
     if (!error) {
       const nextLogs = logs.filter((log) => log.id !== logId);
       setLogs(nextLogs);
       setTotalCount((count) => Math.max(0, count - 1));
       saveLocalCollection('user_logs', nextLogs);
+    } else {
+      reportAppError('Activity log could not be deleted', error);
     }
   };
 

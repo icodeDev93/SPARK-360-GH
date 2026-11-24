@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import type { UserRole, PermissionOverrides } from '@/hooks/useAuth';
 import { ROLE_LABELS, ALL_PERMISSIONS, useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { writeLog, diffFields } from '@/lib/activityLog';
 import { sanitizeEmail, sanitizeText } from '@/lib/sanitize';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 interface AppUser {
   id: string;
@@ -16,6 +17,7 @@ interface AppUser {
   role: UserRole;
   initials: string;
   avatarColor: string;
+  avatarUrl: string | null;
   status: 'Active' | 'Inactive';
   primaryBusinessId: string | null;
   permissionOverrides: PermissionOverrides;
@@ -25,15 +27,19 @@ function getInitials(name: string) {
   return name.trim().split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 }
 
-function mapRow(r: Record<string, unknown>): AppUser {
-  const raw = r.permission_overrides as PermissionOverrides | null | undefined;
+function mapRow(r: Record<string, unknown>, membershipRole?: UserRole, membershipOverrides?: PermissionOverrides): AppUser {
+  const raw = membershipOverrides ?? r.permission_overrides as PermissionOverrides | null | undefined;
+  const name = (r.name as string) ?? '';
+  const role = membershipRole ?? r.role as UserRole;
   return {
     id:                  r.id as string,
-    name:                r.name as string,
+    name,
     email:               r.email as string,
-    role:                r.role as UserRole,
-    initials:            r.initials as string,
-    avatarColor:         r.avatar_color as string,
+    role,
+    initials:            (r.initials as string | null | undefined)?.trim() || getInitials(name) || 'US',
+    avatarColor:         (r.avatar_color as string | null | undefined)?.trim()
+      || (role === 'manager' ? 'bg-emerald-600' : role === 'cashier' ? 'bg-amber-600' : 'bg-indigo-600'),
+    avatarUrl:           (r.avatar_url as string | null | undefined) ?? null,
     status:              (r.status as 'Active' | 'Inactive') ?? 'Active',
     primaryBusinessId:   (r.primary_business_id as string | null) ?? null,
     permissionOverrides: { granted: raw?.granted ?? [], revoked: raw?.revoked ?? [] },
@@ -63,25 +69,78 @@ export default function UsersPage() {
   const [saving, setSaving]         = useState(false);
   const [formError, setFormError]   = useState('');
   const [showForm, setShowForm]     = useState(false);
+  const [addingExisting, setAddingExisting] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [form, setForm]             = useState(EMPTY_FORM);
   const [errors, setErrors]         = useState<Record<string, string>>({});
   const [search, setSearch]         = useState('');
   const [roleFilter, setRoleFilter] = useState<'All' | UserRole>('All');
+  const [pendingInvites, setPendingInvites] = useState<Set<string>>(new Set());
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const activeBusinesses = businesses.filter((business) => business.status === 'active');
 
   useEffect(() => {
     (async () => {
-      const { data, error } = await supabase.from('profiles').select('*').order('name');
-      if (!error && data) setUsers(data.map(mapRow));
+      if (!activeBusinessId) {
+        setUsers([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      const business = businesses.find((item) => item.id === activeBusinessId);
+      const { data: memberships, error: membershipError } = await api
+        .from('business_users')
+        .select('user_id, role, permission_overrides')
+        .eq('business_id', activeBusinessId);
+      if (membershipError) {
+        setFormError(membershipError.message);
+        reportAppError('Users could not be loaded', membershipError);
+        setLoading(false);
+        return;
+      }
+      const profileIds = [...new Set([
+        ...(memberships ?? []).map((membership) => membership.user_id),
+        ...(business?.ownerId ? [business.ownerId] : []),
+      ])];
+      if (!profileIds.length) {
+        setUsers([]);
+        setLoading(false);
+        return;
+      }
+      const { data, error } = await api.from('profiles').select('*').in('id', profileIds).order('name');
+      if (error) reportAppError('User profiles could not be loaded', error);
+      if (!error && data) {
+        const membershipByUser = new Map<string, { role?: string; permission_overrides?: unknown }>(
+          (memberships ?? []).map((membership: { user_id: string; role?: string; permission_overrides?: unknown }) => [membership.user_id, membership]),
+        );
+        setUsers(data.map((profile) => mapRow(
+          profile,
+          profile.id === business?.ownerId ? 'owner' : membershipByUser.get(profile.id)?.role as UserRole | undefined,
+          membershipByUser.get(profile.id)?.permission_overrides as PermissionOverrides | undefined,
+        )));
+        // Staff who were invited by email but haven't set their password yet.
+        const { data: pending } = await api.rpc('pending_invite_user_ids', { user_ids: profileIds });
+        setPendingInvites(new Set(((pending ?? []) as unknown[])
+          .map((row) => (typeof row === 'string' ? row : (row as { pending_invite_user_ids?: string }).pending_invite_user_ids ?? ''))
+          .filter(Boolean)));
+      }
       setLoading(false);
     })();
-  }, []);
+  }, [activeBusinessId, businesses]);
 
   const openAdd  = () => {
+    setAddingExisting(false);
     setEditTarget(null);
     setForm({ ...EMPTY_FORM, businessId: activeBusinesses.some((business) => business.id === activeBusinessId) ? activeBusinessId ?? '' : activeBusinesses[0]?.id ?? '' });
+    setErrors({});
+    setFormError('');
+    setShowForm(true);
+  };
+  const openAddExisting = () => {
+    setAddingExisting(true);
+    setEditTarget(null);
+    setForm({ ...EMPTY_FORM, role: 'cashier', businessId: activeBusinessId ?? activeBusinesses[0]?.id ?? '' });
     setErrors({});
     setFormError('');
     setShowForm(true);
@@ -91,19 +150,19 @@ export default function UsersPage() {
     setForm({
       name: u.name, email: u.email, role: u.role, status: u.status,
       password: '', confirmPassword: '',
-      businessId: u.role === 'cashier' ? u.primaryBusinessId ?? '' : '',
+      businessId: u.role === 'owner' ? '' : activeBusinessId ?? u.primaryBusinessId ?? '',
       overrides: { granted: [...u.permissionOverrides.granted], revoked: [...u.permissionOverrides.revoked] },
     });
     setErrors({}); setFormError(''); setShowForm(true);
   };
-  const closeForm = () => { setShowForm(false); setEditTarget(null); setSaving(false); };
+  const closeForm = () => { setShowForm(false); setEditTarget(null); setAddingExisting(false); setSaving(false); };
 
   // When role changes in form, clear overrides so they start fresh for the new role
   function handleRoleChange(newRole: UserRole) {
     setForm((p) => ({
       ...p,
       role: newRole,
-      businessId: newRole === 'cashier'
+      businessId: newRole !== 'owner'
         ? (activeBusinesses.some((business) => business.id === p.businessId)
             ? p.businessId
             : activeBusinesses.some((business) => business.id === activeBusinessId)
@@ -149,19 +208,16 @@ export default function UsersPage() {
 
   const validate = () => {
     const e: Record<string, string> = {};
-    if (!form.name.trim()) e.name = 'Name is required';
+    if (!addingExisting && !form.name.trim()) e.name = 'Name is required';
     if (!form.email.trim()) e.email = 'Email is required';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Invalid email address';
-    if (form.role === 'cashier' && !form.businessId) e.businessId = 'Business is required for attendants';
-    if (form.role === 'cashier' && form.businessId && !activeBusinesses.some((business) => business.id === form.businessId)) {
-      e.businessId = 'Select an active business for attendants';
+    if (form.role !== 'owner' && !form.businessId) e.businessId = 'Business is required for managers and attendants';
+    if (form.role !== 'owner' && form.businessId && !activeBusinesses.some((business) => business.id === form.businessId)) {
+      e.businessId = 'Select an active business';
     }
-    if (!editTarget) {
-      if (!form.password) e.password = 'Password is required';
-      else if (form.password.length < 10) e.password = 'Minimum 10 characters';
-      if (!form.confirmPassword) e.confirmPassword = 'Please confirm the password';
-      else if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match';
-    } else if (form.password) {
+    // New users set their own password from the invite email; owners can still
+    // set one when editing an existing user.
+    if (editTarget && form.password) {
       if (form.password.length < 10) e.password = 'Minimum 10 characters';
       if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match';
     }
@@ -175,7 +231,36 @@ export default function UsersPage() {
     setFormError('');
 
     try {
-      if (editTarget) {
+      if (addingExisting) {
+        const cleanEmail = sanitizeEmail(form.email);
+        const { data, error } = await api.functions.invoke('add-existing-user', {
+          body: {
+            email: cleanEmail,
+            businessId: form.businessId,
+            role: form.role,
+            permissionOverrides: form.overrides,
+          },
+        });
+        let functionMessage = (data as { error?: string } | null)?.error;
+        if (!functionMessage && error && 'context' in error && error.context instanceof Response) {
+          const responseBody = await error.context.clone().json().catch(() => null) as { error?: string } | null;
+          functionMessage = responseBody?.error;
+        }
+        if (error || functionMessage) {
+          setFormError(functionMessage ?? error?.message ?? 'Unable to add the existing user.');
+          return;
+        }
+        const result = data as { profile?: Record<string, unknown>; role?: UserRole; permissionOverrides?: PermissionOverrides } | null;
+        if (!result?.profile) { setFormError('The existing user was added, but no profile was returned.'); return; }
+        const addedUser = mapRow(result.profile, result.role ?? form.role, result.permissionOverrides ?? form.overrides);
+        if (form.businessId === activeBusinessId) {
+          setUsers((prev) => [...prev.filter((user) => user.id !== addedUser.id), addedUser].sort((a, b) => a.name.localeCompare(b.name)));
+        }
+        if (currentUser) {
+          writeLog(currentUser, { category: 'users', action: 'create', description: `Added existing user ${addedUser.name} to the selected business as ${ROLE_LABELS[addedUser.role].label}` });
+        }
+        showFeedback({ title: 'Existing User Added', message: `${addedUser.name} now has access to this business.`, buttonLabel: 'Continue' });
+      } else if (editTarget) {
         const cleanName = sanitizeText(form.name);
         const cleanEmail = sanitizeEmail(form.email);
         const initials = getInitials(cleanName);
@@ -183,14 +268,14 @@ export default function UsersPage() {
 
         let updatedProfile: Record<string, unknown> | undefined;
 
-        const { data, error } = await supabase.functions.invoke('update-user', {
+        const { data, error } = await api.functions.invoke('update-user', {
           body: {
             userId: editTarget.id,
             name: cleanName,
             role: form.role,
             status: form.status,
             permissionOverrides: overridesToSave,
-            businessId: form.role === 'cashier' ? form.businessId : null,
+            businessId: form.role === 'owner' ? null : form.businessId,
             ...(form.password ? { password: form.password } : {}),
           },
         });
@@ -229,7 +314,7 @@ export default function UsersPage() {
 
         setUsers((prev) => prev.map((u) =>
           u.id === editTarget.id
-            ? { ...mapRow(updatedProfile), email: cleanEmail, initials }
+            ? { ...mapRow(updatedProfile, form.role), email: cleanEmail, initials }
             : u
         ));
         showFeedback({
@@ -242,25 +327,24 @@ export default function UsersPage() {
         const cleanEmail = sanitizeEmail(form.email);
         const overridesToSave = form.role === 'owner' ? EMPTY_OVERRIDES : form.overrides;
 
-        const { data, error } = await supabase.functions.invoke('create-user', {
+        const { data, error } = await api.functions.invoke('create-user', {
           body: {
             name: cleanName,
             email: cleanEmail,
-            password: form.password,
             role: form.role,
             status: form.status,
             permissionOverrides: overridesToSave,
-            businessId: form.role === 'cashier' ? form.businessId : null,
+            businessId: form.role === 'owner' ? null : form.businessId,
           },
         });
 
-        if (error) {
-          setFormError(error.message);
-          return;
-        }
-
-        if ((data as { error?: string } | null)?.error) {
-          setFormError((data as { error: string }).error);
+        if (error || (data as { error?: string } | null)?.error) {
+          let functionMessage = (data as { error?: string } | null)?.error;
+          if (!functionMessage && error && 'context' in error && error.context instanceof Response) {
+            const responseBody = await error.context.clone().json().catch(() => null) as { error?: string } | null;
+            functionMessage = responseBody?.error;
+          }
+          setFormError(functionMessage ?? error?.message ?? 'User creation failed.');
           return;
         }
 
@@ -270,20 +354,21 @@ export default function UsersPage() {
           return;
         }
 
-        const newUser = mapRow(profile);
+        const newUser = mapRow(profile, form.role);
         setUsers((prev) => [...prev, newUser].sort((a, b) => a.name.localeCompare(b.name)));
+        setPendingInvites((prev) => new Set(prev).add(newUser.id));
 
         if (currentUser) {
           writeLog(currentUser, {
             category: 'users',
             action: 'create',
-            description: `Created user ${cleanName} (${ROLE_LABELS[form.role].label})`,
+            description: `Invited user ${cleanName} (${ROLE_LABELS[form.role].label}) by email`,
           });
         }
 
         showFeedback({
-          title: 'User Created',
-          message: `${cleanName} can now sign in to the system.`,
+          title: 'Invite Sent',
+          message: `${cleanName} will get an email at ${cleanEmail} with a link to set their password. The link expires in 24 hours; you can resend it from this list.`,
           buttonLabel: 'Continue',
         });
       }
@@ -294,20 +379,80 @@ export default function UsersPage() {
     }
   };
 
+  const handleResendInvite = async (target: AppUser) => {
+    setResendingId(target.id);
+    try {
+      const { data, error } = await api.functions.invoke('resend-invite', { body: { userId: target.id } });
+      let functionMessage = (data as { error?: string } | null)?.error;
+      if (!functionMessage && error && 'context' in error && error.context instanceof Response) {
+        const responseBody = await error.context.clone().json().catch(() => null) as { error?: string } | null;
+        functionMessage = responseBody?.error;
+      }
+      if (error || functionMessage) {
+        showFeedback({ title: 'Invite Not Sent', message: functionMessage ?? error?.message ?? 'The invite could not be resent.', buttonLabel: 'Close' });
+        return;
+      }
+      if (currentUser) {
+        writeLog(currentUser, { category: 'users', action: 'edit', description: `Resent invite email to ${target.name}` });
+      }
+      showFeedback({ title: 'Invite Resent', message: `A new invite link was emailed to ${target.email}. It expires in 24 hours.`, buttonLabel: 'Continue' });
+    } finally {
+      setResendingId(null);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     const target = users.find((u) => u.id === id);
-    const { error } = await supabase.from('profiles').delete().eq('id', id);
+    if (!target || target.role === 'owner' || !activeBusinessId) {
+      setDeleteTarget(null);
+      return;
+    }
+    const { data: memberships, error: membershipError } = await api
+      .from('business_users')
+      .select('business_id')
+      .eq('user_id', id);
+    if (membershipError) {
+      showFeedback({ title: 'Unable to Remove User', message: membershipError.message, kind: 'warning' });
+      setDeleteTarget(null);
+      return;
+    }
+    const remaining = (memberships ?? []).filter((membership) => membership.business_id !== activeBusinessId);
+    if (!remaining.length) {
+      showFeedback({
+        title: 'Business Assignment Required',
+        message: 'This is the user’s only business. Assign the user to another business before removing access here.',
+        kind: 'warning',
+      });
+      setDeleteTarget(null);
+      return;
+    }
+    if (target.primaryBusinessId === activeBusinessId) {
+      const { error: profileError } = await api
+        .from('profiles')
+        .update({ primary_business_id: remaining[0].business_id })
+        .eq('id', id);
+      if (profileError) {
+        showFeedback({ title: 'Unable to Remove User', message: profileError.message, kind: 'warning' });
+        setDeleteTarget(null);
+        return;
+      }
+    }
+    const { error } = await api
+      .from('business_users')
+      .delete()
+      .eq('business_id', activeBusinessId)
+      .eq('user_id', id);
     if (!error) {
       setUsers((prev) => prev.filter((u) => u.id !== id));
       if (currentUser && target) {
         writeLog(currentUser, {
           category: 'users', action: 'delete',
-          description: `Removed user ${target.name} (${ROLE_LABELS[target.role].label})`,
+        description: `Removed ${target.name} (${ROLE_LABELS[target.role].label}) from the selected business`,
         });
       }
       showFeedback({
         title: 'User Removed',
-        message: `${target?.name ?? 'The user'} has been removed successfully.`,
+        message: `${target.name} no longer has access to this business.`,
         buttonLabel: 'Continue',
         kind: 'deleted',
       });
@@ -336,13 +481,16 @@ export default function UsersPage() {
           <h2 className="text-slate-800 font-bold text-xl">User Management</h2>
           <p className="text-slate-400 text-sm mt-0.5">Manage staff accounts and role permissions</p>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap"
-        >
-          <i className="ri-user-add-line text-base"></i>
-          Add User
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={openAddExisting} className="flex items-center gap-2 border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 px-4 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
+            <i className="ri-user-shared-line text-base"></i>
+            Add Existing User
+          </button>
+          <button onClick={openAdd} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
+            <i className="ri-user-add-line text-base"></i>
+            Add New User
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -430,8 +578,10 @@ export default function UsersPage() {
                     <tr key={u.id} className={`border-b border-slate-50 hover:bg-slate-50 transition-all ${i % 2 === 1 ? 'bg-slate-50/30' : ''}`}>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-full ${u.avatarColor} flex items-center justify-center text-white text-sm font-bold flex-shrink-0`}>
-                            {u.initials}
+                          <div className={`w-9 h-9 rounded-full ${u.avatarColor} flex items-center justify-center text-white text-sm font-bold flex-shrink-0 overflow-hidden`}>
+                            {u.avatarUrl
+                              ? <img src={u.avatarUrl} alt={`${u.name} avatar`} className="w-full h-full object-cover" />
+                              : u.initials}
                           </div>
                           <span className="text-slate-800 text-sm font-semibold">{u.name}</span>
                         </div>
@@ -451,21 +601,44 @@ export default function UsersPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${
-                          u.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${u.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                          {u.status}
-                        </span>
+                        {pendingInvites.has(u.id) ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800" title="Hasn't set a password from the invite email yet">
+                            <i className="ri-mail-send-line text-xs"></i>
+                            Invite pending
+                          </span>
+                        ) : (
+                          <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${
+                            u.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                          }`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${u.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
+                            {u.status}
+                          </span>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-1">
-                          <button onClick={() => openEdit(u)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer">
-                            <i className="ri-edit-line text-sm"></i>
-                          </button>
-                          <button onClick={() => setDeleteTarget(u.id)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer">
-                            <i className="ri-delete-bin-line text-sm"></i>
-                          </button>
+                          {u.role !== 'owner' && (
+                            <>
+                              {pendingInvites.has(u.id) && (
+                                <button
+                                  onClick={() => void handleResendInvite(u)}
+                                  disabled={resendingId === u.id}
+                                  title="Resend invite email"
+                                  aria-label={`Resend invite to ${u.name}`}
+                                  className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                                >
+                                  <i className={`${resendingId === u.id ? 'ri-loader-4-line animate-spin' : 'ri-mail-send-line'} text-sm`}></i>
+                                  Resend invite
+                                </button>
+                              )}
+                              <button onClick={() => openEdit(u)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer">
+                                <i className="ri-edit-line text-sm"></i>
+                              </button>
+                              <button onClick={() => setDeleteTarget(u.id)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer">
+                                <i className="ri-delete-bin-line text-sm"></i>
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -483,8 +656,8 @@ export default function UsersPage() {
           <div className="bg-white rounded-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh]">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <div>
-                <h2 className="text-slate-800 font-bold text-base">{editTarget ? 'Edit User' : 'Add New User'}</h2>
-                <p className="text-slate-400 text-xs mt-0.5">Fill in the details below</p>
+                <h2 className="text-slate-800 font-bold text-base">{editTarget ? 'Edit User' : addingExisting ? 'Add Existing User' : 'Add New User'}</h2>
+                <p className="text-slate-400 text-xs mt-0.5">{addingExisting ? 'Use an email belonging to a user you created' : 'Fill in the details below'}</p>
               </div>
               <button onClick={closeForm} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
@@ -499,7 +672,7 @@ export default function UsersPage() {
                 </div>
               )}
 
-              <div>
+              {!addingExisting && <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5">Full Name <span className="text-red-400">*</span></label>
                 <input
                   type="text"
@@ -511,7 +684,7 @@ export default function UsersPage() {
                   className={`w-full border rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none transition-all ${errors.name ? 'border-red-400' : 'border-slate-200 focus:border-indigo-400'}`}
                 />
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
-              </div>
+              </div>}
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5">Email Address <span className="text-red-400">*</span></label>
@@ -519,7 +692,7 @@ export default function UsersPage() {
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                  placeholder="e.g. kofi@bizzyapp.com"
+                  placeholder="e.g. kofi@example.com"
                   autoComplete="off"
                   disabled={!!editTarget}
                   className={`w-full border rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none transition-all disabled:bg-slate-50 disabled:text-slate-400 ${errors.email ? 'border-red-400' : 'border-slate-200 focus:border-indigo-400'}`}
@@ -535,12 +708,12 @@ export default function UsersPage() {
                     onChange={(e) => handleRoleChange(e.target.value as UserRole)}
                     className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 bg-white cursor-pointer"
                   >
-                    <option value="owner">Owner</option>
+                    {!addingExisting && <option value="owner">Owner</option>}
                     <option value="manager">Manager</option>
                     <option value="cashier">Attendant</option>
                   </select>
                 </div>
-                <div>
+                {!addingExisting && <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">Status</label>
                   <select
                     value={form.status}
@@ -550,10 +723,10 @@ export default function UsersPage() {
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
                   </select>
-                </div>
+                </div>}
               </div>
 
-              {form.role === 'cashier' && (
+              {form.role !== 'owner' && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
                     Assigned Business <span className="text-red-400">*</span>
@@ -638,8 +811,21 @@ export default function UsersPage() {
                 )}
               </div>
 
-              {/* Password */}
-              <div className="border-t border-slate-100 pt-4">
+              {/* Invite note (new users set their own password) */}
+              {!addingExisting && !editTarget && (
+                <div className="border-t border-slate-100 pt-4">
+                  <div className="flex items-start gap-3 rounded-lg bg-indigo-50 border border-indigo-100 px-3.5 py-3">
+                    <i className="ri-mail-send-line text-indigo-600 text-base mt-0.5"></i>
+                    <p className="text-[13px] text-slate-700 leading-snug">
+                      We&apos;ll email {form.email.trim() ? <span className="font-semibold break-all">{form.email.trim()}</span> : 'this person'} a link to set their own password.
+                      They can sign in once they&apos;ve done that. The link expires in 24 hours.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Password (owners can reset it when editing) */}
+              {!addingExisting && editTarget && <div className="border-t border-slate-100 pt-4">
                 <p className="text-sm font-semibold text-slate-700 mb-3">
                   {editTarget ? 'Change Password' : 'Password'}
                   {!editTarget && <span className="text-red-400 ml-0.5">*</span>}
@@ -675,7 +861,7 @@ export default function UsersPage() {
                     {errors.confirmPassword && <p className="text-red-500 text-xs mt-1">{errors.confirmPassword}</p>}
                   </div>
                 </div>
-              </div>
+              </div>}
             </div>
 
             <div className="flex gap-3 px-6 py-4 border-t border-slate-100">
@@ -683,7 +869,7 @@ export default function UsersPage() {
                 Cancel
               </button>
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap transition-all flex items-center justify-center gap-2">
-                {saving ? <><i className="ri-loader-4-line animate-spin"></i> Saving…</> : editTarget ? 'Save Changes' : 'Add User'}
+                {saving ? <><i className="ri-loader-4-line animate-spin"></i> {editTarget || addingExisting ? 'Saving…' : 'Sending…'}</> : editTarget ? 'Save Changes' : addingExisting ? 'Add Existing User' : 'Send Invite'}
               </button>
             </div>
           </div>
@@ -698,7 +884,7 @@ export default function UsersPage() {
               <i className="ri-delete-bin-line text-red-600 text-xl"></i>
             </div>
             <h3 className="text-slate-800 font-bold text-base mb-2">Remove User?</h3>
-            <p className="text-slate-500 text-sm mb-6 leading-relaxed">This will remove the user's profile and access to the app.</p>
+            <p className="text-slate-500 text-sm mb-6 leading-relaxed">This will remove the user's access to the currently selected business.</p>
             <div className="flex gap-3">
               <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer whitespace-nowrap">Cancel</button>
               <button onClick={() => handleDelete(deleteTarget)} className="flex-1 py-2.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-sm font-bold cursor-pointer whitespace-nowrap">Remove</button>

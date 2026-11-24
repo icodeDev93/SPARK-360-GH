@@ -3,13 +3,22 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { sanitizeEmail } from '@/lib/sanitize';
+import AuthShell from '@/components/feature/AuthShell';
+import { authButton, authInput, authLabel } from '@/lib/authStyles';
 
 export default function LoginPage() {
   const { login, authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const navState = location.state as { registeredEmail?: string; passwordSetEmail?: string } | null;
+  // Returning from the email confirmation link (?confirmed=1 or ?confirm_error=...)
+  const query = new URLSearchParams(location.search);
+  const justConfirmed = query.get('confirmed') === '1';
+  const confirmError = query.get('confirm_error') ?? '';
+  const registeredEmail = navState?.registeredEmail ?? '';
+  const passwordSetEmail = navState?.passwordSetEmail ?? '';
+  const [email, setEmail] = useState(registeredEmail || passwordSetEmail);
   const [password, setPassword] = useState('');
   const [error, setError] = useState(() => {
     const reason = (location.state as { reason?: string } | null)?.reason;
@@ -29,152 +38,120 @@ export default function LoginPage() {
 
     const result = await login(sanitizeEmail(email), password);
     if (result.success) {
-      navigate('/', { replace: true });
+      navigate('/businesses', { replace: true });
     } else {
       setError(result.error ?? 'Login failed.');
     }
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
-      {/* Left panel — branding */}
-      <div className="hidden lg:flex lg:w-[42%] bg-[#1e2139] flex-col justify-between p-12">
-        {/* Logo */}
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 bg-emerald-500 rounded-xl flex items-center justify-center">
-            <i className="ri-grid-fill text-white text-2xl"></i>
-          </div>
-          <div>
-            <span className="text-white font-bold text-xl leading-tight tracking-tight max-w-[18rem]">
-              Bizzy App Business Management System
-            </span>
-            <p className="text-slate-400 text-sm">POS &amp; Inventory</p>
-          </div>
-        </div>
+    <AuthShell
+      eyebrow="Retail, simplified"
+      headline={<>Run all businesses<br />from one screen.</>}
+      lede="Sales, stock, credit and expenses for each of your businesses, always in sync."
+    >
+      <h1 className="text-slate-900 font-display font-bold text-[28px] tracking-[-0.02em]">Welcome back</h1>
+      <p className="text-slate-500 text-[15px] mt-1.5 mb-8">Sign in to your account to continue.</p>
 
-        {/* Centre copy */}
-        <div>
-          <h2 className="text-white text-4xl font-bold leading-snug mb-4">
-            Smarter retail,<br />powered by data.
-          </h2>
-          <p className="text-slate-400 text-base leading-relaxed max-w-xs">
-            Manage sales, stock, expenses and reports — all from one place.
+      {justConfirmed && (
+        <div role="status" className="flex items-start gap-3 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-3 mb-6">
+          <i className="ri-checkbox-circle-line text-emerald-600 text-[18px] flex-shrink-0 mt-px"></i>
+          <p className="text-[13.5px] leading-snug text-slate-700">
+            <span className="font-semibold text-slate-900">Email confirmed.</span> You can sign in now.
           </p>
+        </div>
+      )}
 
-          {/* Feature pills */}
-          <div className="mt-10 flex flex-col gap-4">
-            {[
-              { icon: 'ri-shopping-bag-3-line', label: 'Point of Sale' },
-              { icon: 'ri-archive-line',        label: 'Inventory Tracking' },
-              { icon: 'ri-bar-chart-2-line',    label: 'Reports & Analytics' },
-            ].map(({ icon, label }) => (
-              <div key={label} className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center">
-                  <i className={`${icon} text-emerald-400 text-lg`}></i>
-                </div>
-                <span className="text-slate-300 text-base">{label}</span>
-              </div>
-            ))}
+      {confirmError && (
+        <div role="alert" className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-3 mb-6">
+          <i className="ri-error-warning-line text-amber-600 text-[18px] flex-shrink-0 mt-px"></i>
+          <p className="text-[13.5px] leading-snug text-slate-700">
+            <span className="font-semibold text-slate-900">{confirmError}</span> If you already confirmed, just sign in. Otherwise register again to get a new link.
+          </p>
+        </div>
+      )}
+
+      {passwordSetEmail && (
+        <div role="status" className="flex items-start gap-3 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-3 mb-6">
+          <i className="ri-checkbox-circle-line text-emerald-600 text-[18px] flex-shrink-0 mt-px"></i>
+          <p className="text-[13.5px] leading-snug text-slate-700">
+            <span className="font-semibold text-slate-900">Your password is set.</span> Sign in with it below.
+          </p>
+        </div>
+      )}
+
+      {registeredEmail && (
+        <div role="status" className="flex items-start gap-3 bg-indigo-50 border border-indigo-200 rounded-lg px-3.5 py-3 mb-6">
+          <i className="ri-mail-check-line text-indigo-600 text-[18px] flex-shrink-0 mt-px"></i>
+          <div className="text-[13.5px] leading-snug">
+            <p className="font-semibold text-slate-900">Check your email to finish signing up</p>
+            <p className="text-slate-600 mt-0.5">
+              We sent a confirmation link to <span className="font-semibold text-slate-800 break-all">{registeredEmail}</span>.
+              Open it, then sign in here. It can take a minute to arrive; check your spam folder too.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+        <div>
+          <label htmlFor="login-email" className={authLabel}>Email address</label>
+          <div className="relative">
+            <i className="ri-mail-line absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[17px] pointer-events-none"></i>
+            <input
+              id="login-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              autoFocus
+              className={`${authInput} pl-10`}
+            />
           </div>
         </div>
 
-        {/* Footer */}
-        <p className="text-slate-600 text-sm">
-          Powered By{' '}
-          <a
-            href="https://www.triaxistechnologies.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-slate-400 hover:text-emerald-400 transition-colors"
-          >
-            TriAxis Technologies
-          </a>
-          {' '}&copy; {new Date().getFullYear()}. All rights reserved.
+        <div>
+          <label htmlFor="login-password" className={authLabel}>Password</label>
+          <PasswordInput
+            id="login-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            leftIcon="ri-lock-line"
+            iconClassName="text-[17px]"
+            inputClassName={`${authInput} pl-10 pr-11`}
+          />
+        </div>
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-3.5 py-3">
+            <i className="ri-error-warning-line text-red-500 text-[17px] flex-shrink-0 mt-px"></i>
+            <p className="text-red-700 text-[13.5px] leading-snug">{error}</p>
+          </div>
+        )}
+
+        <button type="submit" disabled={authLoading} className={`${authButton} mt-1`}>
+          {authLoading ? (
+            <>
+              <i className="ri-loader-4-line animate-spin text-lg"></i>
+              Signing in…
+            </>
+          ) : (
+            'Sign in'
+          )}
+        </button>
+      </form>
+
+      <div className="mt-8 pt-6 border-t border-slate-100 text-center">
+        <p className="text-slate-500 text-[13.5px]">
+          New to GeoStella?{' '}
+          <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-700">
+            Register as an owner
+          </Link>
         </p>
       </div>
-
-      {/* Right panel — form */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-md">
-          {/* Mobile logo */}
-          <div className="flex lg:hidden items-center gap-3 mb-10">
-            <div className="w-10 h-10 bg-emerald-500 rounded-xl flex items-center justify-center">
-              <i className="ri-grid-fill text-white text-xl"></i>
-            </div>
-            <span className="text-slate-800 font-bold text-base leading-tight tracking-tight">
-              Bizzy App Business Management System
-            </span>
-          </div>
-
-          <h1 className="text-slate-800 font-bold text-3xl mb-2">Welcome back!</h1>
-          <p className="text-slate-500 text-base mb-10">Sign in to your account to continue.</p>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            {/* Email */}
-            <div>
-              <label className="block text-slate-700 text-base font-semibold mb-2">Email address</label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <i className="ri-mail-line text-lg"></i>
-                </span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-lg text-base text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
-                />
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="block text-slate-700 text-base font-semibold mb-2">Password</label>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                leftIcon="ri-lock-line"
-                iconClassName="text-lg"
-                inputClassName="w-full pl-10 pr-11 py-3 border border-slate-200 rounded-lg text-base text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
-              />
-            </div>
-
-            {/* Error */}
-            {error && (
-              <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-                <i className="ri-error-warning-line text-red-500 text-lg flex-shrink-0"></i>
-                <p className="text-red-600 text-base">{error}</p>
-              </div>
-            )}
-
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg text-base transition-colors flex items-center justify-center gap-2 cursor-pointer mt-1"
-            >
-              {authLoading ? (
-                <>
-                  <i className="ri-loader-4-line animate-spin text-lg"></i>
-                  Signing in…
-                </>
-              ) : (
-                'Sign In'
-              )}
-            </button>
-
-            <p className="text-center text-slate-500 text-sm leading-relaxed">
-              Don&apos;t have an account?{' '}
-              <Link to="/register" className="font-bold text-indigo-600 hover:text-indigo-700">
-                Register as an Owner
-              </Link>
-            </p>
-          </form>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

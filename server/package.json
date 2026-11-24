@@ -1,0 +1,21 @@
+{
+  "name": "geostella-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GeoStella Business Management System API: auth, uploads, live updates, user management.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node --env-file=.env src/index.js",
+    "check": "node --check src/index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "2.4.3",
+    "jose": "5.9.6",
+    "nodemailer": "6.9.16",
+    "pg": "8.13.1",
+    "ws": "8.18.0"
+  }
+}

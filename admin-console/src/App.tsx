@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import type { Session } from '@/lib/api';
+import { api } from '@/lib/api';
 import type { BusinessRow, BusinessStatus, BusinessUserRow, PlatformAdminRow, ProfileRow } from '@/types';
-import type { PageKey } from '@/lib/nav';
-import type { StatusFilter } from '@/lib/status';
+import { navItems, type PageKey } from '@/lib/nav';
+import type { StatusAction, StatusFilter } from '@/lib/status';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { Topbar } from '@/components/layout/Topbar';
 import { Alert } from '@/components/ui/Alert';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FullPageMessage } from '@/components/ui/FullPageMessage';
 import { LoginScreen } from '@/pages/LoginScreen';
 import { Dashboard } from '@/pages/Dashboard';
@@ -20,7 +21,22 @@ export default function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [admin, setAdmin] = useState<PlatformAdminRow | null>(null);
   const [accessError, setAccessError] = useState('');
-  const [page, setPage] = useState<PageKey>('dashboard');
+  // Current page lives in the URL hash (#approvals …) so it can be linked to and the back button works.
+  const pageFromHash = (): PageKey => {
+    const key = window.location.hash.replace('#', '') as PageKey;
+    return navItems.some((item) => item.key === key) ? key : 'dashboard';
+  };
+  const [page, setPageState] = useState<PageKey>(pageFromHash);
+  const setPage = (next: PageKey) => {
+    if (next !== page) window.history.pushState(null, '', `#${next}`);
+    setPageState(next);
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    const onPop = () => setPageState(pageFromHash());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [businesses, setBusinesses] = useState<BusinessRow[]>([]);
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [memberships, setMemberships] = useState<BusinessUserRow[]>([]);
@@ -30,14 +46,16 @@ export default function App() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<{ business: BusinessRow; action: StatusAction } | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    api.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setSessionLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = api.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setAdmin(null);
       setAccessError('');
@@ -66,7 +84,7 @@ export default function App() {
     setError('');
     setNotice('');
 
-    const { data: adminRow, error: adminError } = await supabase
+    const { data: adminRow, error: adminError } = await api
       .from('platform_admins')
       .select('*')
       .eq('user_id', session.user.id)
@@ -88,9 +106,9 @@ export default function App() {
     setAdmin(adminRow as PlatformAdminRow);
 
     const [businessRes, profileRes, memberRes] = await Promise.all([
-      supabase.from('businesses').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id,name,email,role,phone,address,status,created_at').order('created_at', { ascending: false }),
-      supabase.from('business_users').select('*').order('created_at', { ascending: false }),
+      api.from('businesses').select('*').order('created_at', { ascending: false }),
+      api.from('profiles').select('id,name,email,role,phone,address,status,account_owner_id,created_at').order('created_at', { ascending: false }),
+      api.from('business_users').select('*').order('created_at', { ascending: false }),
     ]);
 
     if (businessRes.error) setError(businessRes.error.message);
@@ -102,6 +120,7 @@ export default function App() {
     if (memberRes.error) setError(memberRes.error.message);
     else setMemberships((memberRes.data ?? []) as BusinessUserRow[]);
 
+    setLastLoadedAt(Date.now());
     setLoading(false);
   };
 
@@ -136,12 +155,18 @@ export default function App() {
 
   const owners = useMemo(() => profiles.filter((profile) => profile.role === 'owner'), [profiles]);
 
+  const staffCountByOwner = useMemo(() => {
+    const map = new Map<string, number>();
+    profiles.forEach((p) => { if (p.role !== 'owner' && p.account_owner_id) map.set(p.account_owner_id, (map.get(p.account_owner_id) ?? 0) + 1); });
+    return map;
+  }, [profiles]);
+
   const updateBusinessStatus = async (business: BusinessRow, status: BusinessStatus) => {
     setActionId(`${business.id}:${status}`);
     setError('');
     setNotice('');
 
-    const { error: updateError } = await supabase
+    const { error: updateError } = await api
       .from('businesses')
       .update({
         status,
@@ -162,12 +187,24 @@ export default function App() {
           : item,
       ),
     );
-    setNotice(`${business.business_name} is now ${status}.`);
+    const verb: Record<BusinessStatus, string> = { active: business.status === 'pending' ? 'approved' : 'reactivated', inactive: business.status === 'pending' ? 'declined' : 'deactivated', archived: 'archived', pending: 'moved back to pending' };
+    setNotice(`${business.business_name} ${verb[status]}.`);
     setActionId('');
   };
 
+  const handleAction = (business: BusinessRow, action: StatusAction) => {
+    if (action.confirm) setConfirming({ business, action });
+    else void updateBusinessStatus(business, action.to);
+  };
+
+  const openBusinesses = (filter: StatusFilter) => {
+    setStatusFilter(filter);
+    setSearch('');
+    setPage('businesses');
+  };
+
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await api.auth.signOut();
     setSession(null);
     setAdmin(null);
     setBusinesses([]);
@@ -197,54 +234,75 @@ export default function App() {
     return <FullPageMessage icon="ri-loader-4-line animate-spin" title="Loading console" text="Preparing platform data." />;
   }
 
+  const email = session.user.email ?? '';
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Sidebar page={page} pendingCount={pendingBusinesses.length} onNavigate={setPage} />
+    <div className="min-h-screen bg-[rgb(var(--page-bg))]">
+      <Sidebar page={page} pendingCount={pendingBusinesses.length} email={email} admin={admin} onNavigate={setPage} onSignOut={signOut} />
 
       <main className="lg:pl-64">
-        <Topbar page={page} session={session} admin={admin} onRefresh={loadConsole} onSignOut={signOut} />
+        <Topbar page={page} email={email} loading={loading} lastLoadedAt={lastLoadedAt} onRefresh={loadConsole} onSignOut={signOut} />
 
-        <MobileNav page={page} onNavigate={setPage} />
-
-        <section className="p-4 lg:p-8">
-          {notice && <Alert kind="success" text={notice} onClose={() => setNotice('')} />}
-          {error && <Alert kind="error" text={error} onClose={() => setError('')} />}
-
+        <section className="mx-auto max-w-[1400px] p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
           {page === 'dashboard' && (
             <Dashboard
               businesses={businesses}
               profiles={profiles}
               memberships={memberships}
               statusCounts={statusCounts}
+              profileById={profileById}
+              actionId={actionId}
+              onAction={handleAction}
               onOpenApprovals={() => setPage('approvals')}
+              onOpenBusinesses={openBusinesses}
+              onOpenOwners={() => setPage('users')}
             />
           )}
 
           {page === 'approvals' && (
-            <ApprovalsPage
-              businesses={pendingBusinesses}
-              profileById={profileById}
-              actionId={actionId}
-              onUpdateStatus={updateBusinessStatus}
-            />
+            <ApprovalsPage businesses={pendingBusinesses} profileById={profileById} actionId={actionId} onAction={handleAction} />
           )}
 
           {page === 'businesses' && (
             <BusinessesPage
               businesses={filteredBusinesses}
+              totalCount={businesses.length}
+              statusCounts={statusCounts}
               profileById={profileById}
               actionId={actionId}
               search={search}
               statusFilter={statusFilter}
               onSearch={setSearch}
               onStatusFilter={setStatusFilter}
-              onUpdateStatus={updateBusinessStatus}
+              onAction={handleAction}
             />
           )}
 
-          {page === 'users' && <UsersPage owners={owners} businessCountByOwner={businessCountByOwner} />}
+          {page === 'users' && <UsersPage owners={owners} businessCountByOwner={businessCountByOwner} staffCountByOwner={staffCountByOwner} />}
         </section>
       </main>
+
+      <MobileNav page={page} pendingCount={pendingBusinesses.length} onNavigate={setPage} />
+
+      {/* Toasts */}
+      <div className="pointer-events-none fixed bottom-20 right-4 z-40 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-6 lg:right-6">
+        {notice && <Alert kind="success" text={notice} onClose={() => setNotice('')} />}
+        {error && <Alert kind="error" text={error} onClose={() => setError('')} />}
+      </div>
+
+      {confirming?.action.confirm && (
+        <ConfirmDialog
+          title={confirming.action.confirm.title}
+          text={`${confirming.business.business_name}: ${confirming.action.confirm.text}`}
+          confirmLabel={confirming.action.confirm.confirmLabel}
+          busy={actionId === `${confirming.business.id}:${confirming.action.to}`}
+          onCancel={() => setConfirming(null)}
+          onConfirm={async () => {
+            await updateBusinessStatus(confirming.business, confirming.action.to);
+            setConfirming(null);
+          }}
+        />
+      )}
     </div>
   );
 }

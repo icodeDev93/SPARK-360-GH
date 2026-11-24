@@ -37,17 +37,17 @@ function printPurchaseOrder(order: PurchaseOrder) {
   <style>
     @page { size: A4; margin: 16mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, sans-serif; color: #0f172a; background: #fff; }
-    .header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #4f46e5; padding-bottom: 18px; margin-bottom: 22px; }
-    h1 { margin: 0; font-size: 28px; color: #4f46e5; }
-    .muted { color: #64748b; font-size: 12px; line-height: 1.6; }
-    .box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+    body { margin: 0; font-family: Arial, sans-serif; color: #111827; background: #fff; }
+    .header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #2656de; padding-bottom: 18px; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: 28px; color: #2656de; }
+    .muted { color: #646f85; font-size: 12px; line-height: 1.6; }
+    .box { border: 1px solid #e2e5eb; border-radius: 12px; padding: 14px; margin-bottom: 16px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .label { color: #64748b; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+    .label { color: #646f85; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
     .value { font-size: 14px; font-weight: 700; }
-    .summary { margin-left: auto; width: 320px; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
-    .row { display: flex; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
-    .total { background: #4f46e5; color: #fff; font-size: 16px; font-weight: 900; }
+    .summary { margin-left: auto; width: 320px; border: 1px solid #e2e5eb; border-radius: 12px; overflow: hidden; }
+    .row { display: flex; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #eef0f4; font-size: 13px; }
+    .total { background: #2656de; color: #fff; font-size: 16px; font-weight: 900; }
     @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
@@ -55,7 +55,7 @@ function printPurchaseOrder(order: PurchaseOrder) {
   <div class="header">
     <div>
       <h1>Purchase Order</h1>
-      <div class="muted">Bizzy App Business Management System</div>
+      <div class="muted">GeoStella Business Management System</div>
     </div>
     <div style="text-align:right;">
       <div class="label">Order No.</div>

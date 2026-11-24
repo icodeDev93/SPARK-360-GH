@@ -11,3 +11,13 @@ vite-dev-live.log
 vite-dev-live.err.log
 .claude/
 admin-console/*.log
+
+# GeoStella API
+server/node_modules
+server/.env
+
+# Build output (local VPS/staging builds)
+out-*/
+admin-console/out/
+admin-console/out-*/
+.release-*/

@@ -1,50 +1,58 @@
 import { navItems, type PageKey } from '@/lib/nav';
-import { cls } from '@/lib/format';
+import { cls, initials, titleCase } from '@/lib/format';
+import { BrandMark } from '@/components/ui/BrandMark';
+import type { PlatformAdminRow } from '@/types';
 
 export function Sidebar({
   page,
   pendingCount,
+  email,
+  admin,
   onNavigate,
+  onSignOut,
 }: {
   page: PageKey;
   pendingCount: number;
+  email: string;
+  admin: PlatformAdminRow | null;
   onNavigate: (page: PageKey) => void;
+  onSignOut: () => void;
 }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
-      <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-200">
-          <i className="ri-building-4-line text-xl" />
-        </div>
-        <div>
-          <p className="text-sm font-extrabold text-slate-900">Bizzy App</p>
-          <p className="text-xs font-semibold text-indigo-600">Admin Console</p>
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-slate-950 lg:flex">
+      {/* Atmosphere */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64" style={{ background: 'radial-gradient(80% 60% at 0% 0%, rgb(var(--brand-600) / 0.28), transparent 70%)' }} />
+
+      <div className="relative flex h-16 items-center gap-3 px-5">
+        <BrandMark className="h-9 w-9 shadow-lg shadow-black/40" />
+        <div className="min-w-0">
+          <p className="font-display text-[15px] font-bold leading-tight text-white">GeoStella</p>
+          <p className="text-[11.5px] text-slate-400">Business Management System</p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 p-4">
-        <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Menu</p>
+      <div className="relative px-5 pb-2 pt-3">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-indigo-300 ring-1 ring-inset ring-white/10">
+          <i className="ri-shield-keyhole-line text-[13px]" aria-hidden="true" />
+          Platform admin
+        </span>
+      </div>
+
+      <nav className="relative flex-1 space-y-1 px-3 py-3" aria-label="Admin">
         {navItems.map((item) => {
           const active = page === item.key;
+          const showCount = item.key === 'approvals' && pendingCount > 0;
           return (
             <button
               key={item.key}
               onClick={() => onNavigate(item.key)}
-              className={cls(
-                'group relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-bold transition-colors cursor-pointer',
-                active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800',
-              )}
+              aria-current={active ? 'page' : undefined}
+              className={cls('side-item', active && 'is-active')}
             >
-              {active && <span className="absolute inset-y-1.5 left-0 w-1 rounded-full bg-indigo-600" />}
-              <i className={cls(item.icon, 'text-lg', active ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-500')} />
-              {item.label}
-              {item.key === 'approvals' && pendingCount > 0 && (
-                <span
-                  className={cls(
-                    'ml-auto rounded-full px-2 py-0.5 text-xs font-bold',
-                    active ? 'bg-indigo-600 text-white' : 'bg-amber-100 text-amber-700',
-                  )}
-                >
+              <i className={cls(item.icon, 'text-[18px]', active ? 'text-indigo-300' : 'text-slate-400')} aria-hidden="true" />
+              <span className="flex-1">{item.label}</span>
+              {showCount && (
+                <span className="tabular min-w-[22px] rounded-md bg-amber-400 px-1.5 py-0.5 text-center text-[11px] font-bold text-amber-950" aria-label={`${pendingCount} pending`}>
                   {pendingCount}
                 </span>
               )}
@@ -53,9 +61,23 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="border-t border-slate-100 p-4">
-        <div className="rounded-xl bg-slate-50 px-3.5 py-3 text-xs font-medium leading-relaxed text-slate-400">
-          Platform controls for business approval and access.
+      <div className="relative border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-500/90 text-xs font-bold text-white ring-2 ring-white/10">
+            {initials(email || 'Admin')}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-semibold text-white">{email}</p>
+            <p className="text-[11.5px] text-slate-400">{admin?.role ? titleCase(admin.role.replace('_', ' ')) : 'Platform admin'}</p>
+          </div>
+          <button
+            onClick={onSignOut}
+            title="Sign out"
+            aria-label="Sign out"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white"
+          >
+            <i className="ri-logout-box-r-line text-[17px]" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </aside>

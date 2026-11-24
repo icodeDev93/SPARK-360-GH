@@ -1,24 +1,27 @@
 import { navItems, type PageKey } from '@/lib/nav';
 import { cls } from '@/lib/format';
 
-export function MobileNav({ page, onNavigate }: { page: PageKey; onNavigate: (page: PageKey) => void }) {
+/** Bottom tab bar on phones and tablets. */
+export function MobileNav({ page, pendingCount, onNavigate }: { page: PageKey; pendingCount: number; onNavigate: (page: PageKey) => void }) {
   return (
-    <div className="border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-      <div className="flex gap-2 overflow-x-auto">
-        {navItems.map((item) => (
+    <nav aria-label="Admin" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      {navItems.map((item) => {
+        const active = page === item.key;
+        return (
           <button
             key={item.key}
             onClick={() => onNavigate(item.key)}
-            className={cls(
-              'flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold whitespace-nowrap transition-colors',
-              page === item.key ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-600',
-            )}
+            aria-current={active ? 'page' : undefined}
+            className={cls('relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold', active ? 'text-indigo-600' : 'text-slate-500')}
           >
-            <i className={item.icon} />
+            <i className={cls(item.icon, 'text-[20px]')} aria-hidden="true" />
             {item.label}
+            {item.key === 'approvals' && pendingCount > 0 && (
+              <span className="tabular absolute right-[22%] top-1.5 min-w-[18px] rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-[18px] text-amber-950">{pendingCount}</span>
+            )}
           </button>
-        ))}
-      </div>
-    </div>
+        );
+      })}
+    </nav>
   );
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -80,15 +80,15 @@ export function useNotifications() {
       const since7d = new Date(Date.now() - 7 * 86_400_000).toISOString().split('T')[0];
 
       const [invRes, poRes, salesRes] = await Promise.all([
-        supabase
+        api
           .from('inventory')
           .select('product_code,product_name,category_name,current_stock,reorder_level,expiry_date,image_url')
           .eq('business_id', activeBusinessId),
-        supabase
+        api
           .from('purchases')
           .select('purchase_number,supplier_name,expected_date,status,payment_status,total_amount,purchase_date')
           .eq('business_id', activeBusinessId),
-        supabase
+        api
           .from('sales')
           .select('id,invoice_number,receipt_number,sale_date,customer_name,total_amount,status,cashier,receipts(receipt_number)')
           .eq('business_id', activeBusinessId)

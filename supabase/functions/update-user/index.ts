@@ -62,6 +62,7 @@ Deno.serve(async (request) => {
   if (!target) return json(request, { error: 'User not found.' }, 404);
   if (target.id === actor.id) return json(request, { error: 'Edit your own account in account settings.' }, 403);
   if (target.role === 'owner' || payload.role === 'owner') return json(request, { error: 'Owner accounts cannot be changed here.' }, 403);
+  if (target.account_owner_id !== actor.id) return json(request, { error: 'This user belongs to another owner.' }, 403);
 
   const { data: canonicalOwned, error: ownedError } = await admin.from('businesses').select('id').eq('owner_id', actor.id);
   if (ownedError) return json(request, { error: ownedError.message }, 500);
@@ -72,7 +73,7 @@ Deno.serve(async (request) => {
     ...(canonicalOwned ?? []).map((business) => business.id),
     ...(additionalOwned ?? []).map((membership) => membership.business_id),
   ]);
-  const { data: links, error: linksError } = await admin.from('business_users').select('business_id, role').eq('user_id', target.id);
+  const { data: links, error: linksError } = await admin.from('business_users').select('business_id, role, permission_overrides').eq('user_id', target.id);
   if (linksError) return json(request, { error: linksError.message }, 500);
   const linkedIds = (links ?? []).map((link) => link.business_id);
   const restoreDatabaseState = async () => {
@@ -81,7 +82,7 @@ Deno.serve(async (request) => {
     await admin.from('business_users').delete().eq('user_id', target.id);
     if (links?.length) {
       await admin.from('business_users').insert(
-        links.map((link) => ({ business_id: link.business_id, user_id: target.id, role: link.role })),
+        links.map((link) => ({ business_id: link.business_id, user_id: target.id, role: link.role, permission_overrides: link.permission_overrides })),
       );
     }
   };
@@ -90,8 +91,8 @@ Deno.serve(async (request) => {
   }
   if (linkedIds.some((id) => !ownedIds.has(id))) return json(request, { error: 'This user also belongs to another owner.' }, 403);
 
-  const businessId = payload.role === 'cashier' ? payload.businessId : null;
-  if (payload.role === 'cashier') {
+  const businessId = payload.role === 'owner' ? null : payload.businessId;
+  if (payload.role !== 'owner') {
     if (!businessId || !ownedIds.has(businessId)) return json(request, { error: 'Select one of your active businesses.' }, 400);
     const { data: businessRows, error: businessError } = await admin.from('businesses').select('status').eq('id', businessId).limit(2);
     if (businessError) return json(request, { error: `Unable to verify the assigned business: ${businessError.message}` }, 500);
@@ -111,21 +112,25 @@ Deno.serve(async (request) => {
   });
   if (rateError) return json(request, { error: rateError.message }, 429);
 
-  // Repair the membership first, so an active attendant can pass the login access check.
-  if (payload.role === 'cashier') {
+  // Ensure every non-owner has an explicit membership in the selected business.
+  if (payload.role !== 'owner') {
     const { error } = await admin.from('business_users').upsert(
-      { business_id: businessId, user_id: target.id, role: 'cashier' },
+      { business_id: businessId, user_id: target.id, role: payload.role, permission_overrides: overrides },
       { onConflict: 'business_id,user_id' },
     );
     if (error) return json(request, { error: error.message }, 500);
   }
 
   const initials = name.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase();
+  // The membership owns the role. Keep profiles.role as a compatibility value for
+  // the primary business only; editing another business must not change it.
+  const profileRole = target.primary_business_id === businessId ? payload.role : target.role;
+  const primaryBusinessId = target.primary_business_id ?? businessId;
   const { data: updatedProfiles, error: profileError } = await admin.from('profiles').update({
-    name, role: payload.role, status: payload.status, initials,
-    permission_overrides: overrides,
-    primary_business_id: businessId,
-    business_access: payload.role === 'cashier' ? 'assigned' : 'all',
+    name, role: profileRole, status: payload.status, initials,
+    permission_overrides: target.primary_business_id === businessId ? overrides : target.permission_overrides,
+    primary_business_id: primaryBusinessId,
+    business_access: payload.role === 'owner' ? 'all' : 'assigned',
   }).eq('id', target.id).select('*');
   if (profileError) {
     await restoreDatabaseState();
@@ -135,23 +140,6 @@ Deno.serve(async (request) => {
   if (!profile) {
     await restoreDatabaseState();
     return json(request, { error: 'The profile update returned no row and was rolled back.' }, 500);
-  }
-
-  if (payload.role === 'cashier') {
-    const staleIds = linkedIds.filter((id) => id !== businessId);
-    if (staleIds.length) {
-      const { error } = await admin.from('business_users').delete().eq('user_id', target.id).in('business_id', staleIds);
-      if (error) {
-        await restoreDatabaseState();
-        return json(request, { error: `User update was rolled back: ${error.message}` }, 500);
-      }
-    }
-  } else if (linkedIds.length) {
-    const { error } = await admin.from('business_users').update({ role: 'manager' }).eq('user_id', target.id).in('business_id', linkedIds);
-    if (error) {
-      await restoreDatabaseState();
-      return json(request, { error: `User update was rolled back: ${error.message}` }, 500);
-    }
   }
 
   if (payload.password) {

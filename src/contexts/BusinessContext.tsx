@@ -1,10 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { sanitizeEmail, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { getStoredActiveBusinessId, setStoredActiveBusinessId } from '@/lib/businessScope';
+import { reportAppError } from '@/lib/appErrors';
 
 export interface BusinessRecord {
   id: string;
@@ -26,7 +27,7 @@ interface BusinessContextValue {
   activeBusinessId: string | null;
   loading: boolean;
   loadError: string;
-  selectBusiness: (businessId: string) => void;
+  selectBusiness: (businessId: string) => Promise<void>;
   refreshBusinesses: (showLoading?: boolean) => Promise<void>;
   createBusiness: (input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
   updateBusiness: (businessId: string, input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
@@ -111,7 +112,7 @@ function saveCachedBusinesses(userId: string, records: BusinessRecord[]) {
 }
 
 export function BusinessProvider({ children }: { children: ReactNode }) {
-  const { currentUser, sessionLoading, logout } = useAuth();
+  const { currentUser, sessionLoading, logout, activateBusiness } = useAuth();
   const navigate = useNavigate();
   const [businesses, setBusinesses] = useState<BusinessRecord[]>([]);
   const [activeBusinessId, setActiveBusinessId] = useState<string | null>(() => getStoredActiveBusinessId());
@@ -141,11 +142,11 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     let lastError: unknown = null;
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const response = await supabase.rpc('get_accessible_businesses');
+      const response = await api.rpc('get_accessible_businesses');
 
       if (!response.error) {
         data = response.data ?? [];
-        const assignedBusinessVisible = currentUser.role !== 'cashier'
+        const assignedBusinessVisible = currentUser.role === 'owner'
           || data.some((row) => (row as BusinessRow).id === currentUser.primaryBusinessId);
         if ((data.length > 0 && assignedBusinessVisible) || attempt === 3) break;
       } else {
@@ -184,7 +185,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     const activeBusinesses = nextBusinesses.filter((business) => business.status === 'active');
 
     if (
-      currentUser.role === 'cashier'
+      currentUser.role !== 'owner'
       && currentUser.primaryBusinessId
       && !activeBusinesses.some((business) => business.id === currentUser.primaryBusinessId)
     ) {
@@ -195,11 +196,14 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     }
 
     const stored = getStoredActiveBusinessId();
-    const cashierBusiness = currentUser.role === 'cashier' && currentUser.primaryBusinessId
+    const assignedBusiness = currentUser.role !== 'owner' && currentUser.primaryBusinessId
       && activeBusinesses.some((business) => business.id === currentUser.primaryBusinessId)
       ? currentUser.primaryBusinessId
       : null;
-    const nextActive = cashierBusiness || (stored && activeBusinesses.some((business) => business.id === stored) ? stored : null);
+    const storedBusiness = stored && activeBusinesses.some((business) => business.id === stored) ? stored : null;
+    const nextActive = currentUser.role === 'owner'
+      ? storedBusiness
+      : storedBusiness || assignedBusiness || activeBusinesses[0]?.id || null;
     setActiveBusinessId(nextActive);
     setStoredActiveBusinessId(nextActive);
     setLoading(false);
@@ -230,20 +234,28 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     };
   }, [currentUser, refreshBusinesses, sessionLoading]);
 
-  const selectBusiness = useCallback((businessId: string) => {
+  const selectBusiness = useCallback(async (businessId: string) => {
     const business = businesses.find((item) => item.id === businessId);
     if (!business || business.status !== 'active') return;
+    const activated = await activateBusiness(businessId);
+    if (!activated) {
+      const message = 'Your membership for this business could not be verified. Refresh the business list or ask the owner to check your access.';
+      setLoadError(message);
+      reportAppError('Unable to switch business', message);
+      return;
+    }
+    setLoadError('');
     setActiveBusinessId(businessId);
     setStoredActiveBusinessId(businessId);
     navigate('/', { replace: true });
-  }, [businesses, navigate]);
+  }, [activateBusiness, businesses, navigate]);
 
   const createBusiness = async (input: BusinessInput) => {
     if (!currentUser || currentUser.role !== 'owner') return { success: false, error: 'Only owner can create businesses.' };
     const row = cleanBusiness(input);
     if (!row.business_name) return { success: false, error: 'Business name is required.' };
     if (!row.address) return { success: false, error: 'Business address is required.' };
-    const { error } = await supabase.from('businesses').insert({ owner_id: currentUser.id, ...row });
+    const { error } = await api.from('businesses').insert({ owner_id: currentUser.id, ...row });
     if (error) return { success: false, error: error.message };
     await refreshBusinesses();
     return { success: true };
@@ -254,7 +266,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     const row = cleanBusiness(input);
     if (!row.business_name) return { success: false, error: 'Business name is required.' };
     if (!row.address) return { success: false, error: 'Business address is required.' };
-    const { error } = await supabase.from('businesses').update(row).eq('id', businessId);
+    const { error } = await api.from('businesses').update(row).eq('id', businessId);
     if (error) return { success: false, error: error.message };
     await refreshBusinesses();
     return { success: true };
@@ -262,7 +274,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
 
   const archiveBusiness = async (businessId: string) => {
     if (!currentUser || currentUser.role !== 'owner') return { success: false, error: 'Only owner can archive businesses.' };
-    const { error } = await supabase
+    const { error } = await api
       .from('businesses')
       .update({ status: 'archived', archived_at: new Date().toISOString() })
       .eq('id', businessId);

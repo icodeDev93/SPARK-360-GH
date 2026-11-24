@@ -1,17 +1,43 @@
 import { cls } from '@/lib/format';
 
-export function MetricCard({ label, value, icon, color }: { label: string; value: number; icon: string; color: string }) {
+const tones = {
+  brand: 'bg-indigo-50 text-indigo-600 ring-indigo-100',
+  green: 'bg-emerald-50 text-emerald-600 ring-emerald-100',
+  amber: 'bg-amber-50 text-amber-600 ring-amber-100',
+  neutral: 'bg-slate-100 text-slate-600 ring-slate-200',
+};
+
+export function MetricCard({
+  label,
+  value,
+  icon,
+  tone = 'neutral',
+  hint,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: string;
+  tone?: keyof typeof tones;
+  hint?: string;
+  onClick?: () => void;
+}) {
+  const Tag = onClick ? 'button' : 'div';
   return (
-    <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm shadow-slate-200/40 transition-shadow hover:shadow-md">
-      <div className="flex items-center gap-4">
-        <div className={cls('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', color)}>
-          <i className={cls(icon, 'text-xl')} />
-        </div>
-        <div>
-          <p className="text-2xl font-extrabold tracking-tight text-slate-900">{value}</p>
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</p>
-        </div>
+    <Tag
+      onClick={onClick}
+      className={cls('card flex w-full flex-col gap-4 p-5 text-left', onClick && 'cursor-pointer hover:border-slate-300 hover:shadow-sm')}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-medium text-slate-500">{label}</p>
+        <span className={cls('flex h-8 w-8 items-center justify-center rounded-lg ring-1', tones[tone])}>
+          <i className={cls(icon, 'text-base')} aria-hidden="true" />
+        </span>
       </div>
-    </div>
+      <div>
+        <p className="tabular font-display text-[28px] font-bold leading-none text-slate-900">{value.toLocaleString()}</p>
+        {hint && <p className="mt-2 text-xs text-slate-500">{hint}</p>}
+      </div>
+    </Tag>
   );
 }

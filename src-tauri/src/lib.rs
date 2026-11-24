@@ -320,7 +320,7 @@ pub fn run() {
           if let Ok(Some(update)) = updater.check().await {
             tauri_plugin_dialog::DialogExt::dialog(&handle)
               .message(format!(
-                "Bizzy App Business Management System v{} is available.\n\nInstalling now — the app will restart automatically.",
+                "GeoStella Business Management System v{} is available.\n\nInstalling now — the app will restart automatically.",
                 update.version
               ))
               .title("Update Available")

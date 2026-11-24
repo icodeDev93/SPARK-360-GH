@@ -1,170 +1,154 @@
 import type { BusinessRow, BusinessStatus, BusinessUserRow, ProfileRow } from '@/types';
-import { cls, formatDate, initials } from '@/lib/format';
-import { statusConfig } from '@/lib/status';
+import type { StatusAction, StatusFilter } from '@/lib/status';
+import { formatDate, timeAgo } from '@/lib/format';
 import { MetricCard } from '@/components/ui/MetricCard';
-import { SummaryLine } from '@/components/ui/SummaryLine';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-
-const statusOrder: BusinessStatus[] = ['active', 'pending', 'inactive', 'archived'];
+import { SignupsChart } from '@/components/charts/SignupsChart';
+import { StatusBar } from '@/components/charts/StatusBar';
+import { BusinessActions } from '@/components/business/BusinessActions';
+import { BusinessLogo } from '@/components/business/BusinessCard';
 
 export function Dashboard({
   businesses,
   profiles,
   memberships,
   statusCounts,
+  profileById,
+  actionId,
+  onAction,
   onOpenApprovals,
+  onOpenBusinesses,
+  onOpenOwners,
 }: {
   businesses: BusinessRow[];
   profiles: ProfileRow[];
   memberships: BusinessUserRow[];
   statusCounts: Record<BusinessStatus, number>;
+  profileById: Map<string, ProfileRow>;
+  actionId: string;
+  onAction: (business: BusinessRow, action: StatusAction) => void;
   onOpenApprovals: () => void;
+  onOpenBusinesses: (filter: StatusFilter) => void;
+  onOpenOwners: () => void;
 }) {
-  const owners = profiles.filter((profile) => profile.role === 'owner').length;
-  const activeUsers = profiles.filter((profile) => profile.status === 'Active').length;
-  const totalBusinesses = businesses.length || 1;
-
-  const recentBusinesses = [...businesses]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5);
-
-  const ownerName = (ownerId: string) => profiles.find((profile) => profile.id === ownerId)?.name ?? 'Unknown owner';
+  const owners = profiles.filter((p) => p.role === 'owner').length;
+  const staff = profiles.filter((p) => p.role !== 'owner').length;
+  const pending = businesses
+    .filter((b) => b.status === 'pending')
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()); // oldest first
+  const recent = [...businesses].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 6);
 
   return (
     <div className="space-y-6">
-      {statusCounts.pending > 0 ? (
-        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-              <i className="ri-time-line text-xl" />
+      {/* Needs attention */}
+      {pending.length > 0 ? (
+        <section className="card overflow-hidden border-amber-200">
+          <div className="flex flex-col gap-3 border-b border-amber-100 bg-amber-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700 ring-1 ring-amber-200">
+                <i className="ri-time-line text-lg" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-slate-900">
+                  {pending.length} business{pending.length === 1 ? '' : 'es'} waiting for approval
+                </h2>
+                <p className="text-xs text-slate-600">Owners can't start trading until you decide. Oldest requests first.</p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-extrabold text-amber-900">
-                {statusCounts.pending} business{statusCounts.pending === 1 ? '' : 'es'} waiting for approval
-              </p>
-              <p className="text-xs font-medium text-amber-700/80">New signups need a decision before they can start operating.</p>
-            </div>
+            <button onClick={onOpenApprovals} className="btn-secondary self-start sm:self-auto">
+              Review all <i className="ri-arrow-right-line" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            onClick={onOpenApprovals}
-            className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white shadow-sm shadow-amber-200 transition-colors hover:bg-amber-700"
-          >
-            Review Pending
-          </button>
-        </div>
+          <ul className="divide-y divide-slate-100">
+            {pending.slice(0, 3).map((b) => {
+              const owner = profileById.get(b.owner_id);
+              return (
+                <li key={b.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <BusinessLogo business={b} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{b.business_name}</p>
+                      <p className="truncate text-xs text-slate-500">{owner?.name ?? 'Unknown owner'} · requested {timeAgo(b.created_at)}</p>
+                    </div>
+                  </div>
+                  <BusinessActions business={b} actionId={actionId} onAction={onAction} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       ) : (
-        <div className="flex items-center gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-            <i className="ri-checkbox-circle-line text-xl" />
-          </div>
+        <section className="card flex items-center gap-3 px-5 py-4">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+            <i className="ri-check-double-line text-lg" aria-hidden="true" />
+          </span>
           <div>
-            <p className="text-sm font-extrabold text-emerald-900">All caught up</p>
-            <p className="text-xs font-medium text-emerald-700/80">No businesses are waiting for approval right now.</p>
+            <h2 className="text-[15px] font-bold text-slate-900">All caught up</h2>
+            <p className="text-xs text-slate-500">No businesses are waiting for approval.</p>
           </div>
-        </div>
+        </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Total Businesses" value={businesses.length} icon="ri-building-line" color="bg-indigo-50 text-indigo-600" />
-        <MetricCard label="Active Businesses" value={statusCounts.active} icon="ri-checkbox-circle-line" color="bg-emerald-50 text-emerald-600" />
-        <MetricCard label="Platform Users" value={profiles.length} icon="ri-group-line" color="bg-slate-100 text-slate-600" />
-        <MetricCard label="Owners" value={owners} icon="ri-user-star-line" color="bg-slate-100 text-slate-600" />
+      {/* Key numbers */}
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <MetricCard label="Businesses" value={businesses.length} icon="ri-building-4-line" tone="brand" hint={`${statusCounts.active} active`} onClick={() => onOpenBusinesses('all')} />
+        <MetricCard label="Waiting for approval" value={statusCounts.pending} icon="ri-time-line" tone="amber" hint={statusCounts.pending ? 'Needs a decision' : 'Nothing waiting'} onClick={onOpenApprovals} />
+        <MetricCard label="Owners" value={owners} icon="ri-user-star-line" tone="green" hint="Business owner accounts" onClick={onOpenOwners} />
+        <MetricCard label="Staff accounts" value={staff} icon="ri-team-line" tone="neutral" hint={`${memberships.length} business memberships`} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_0.6fr]">
-        <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm shadow-slate-200/40">
-          <h2 className="text-base font-extrabold text-slate-900">Business Status</h2>
-          <p className="text-xs font-medium text-slate-400">Approval state across the platform.</p>
-
-          <div className="mt-5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-            {statusOrder.map((status) =>
-              statusCounts[status] > 0 ? (
-                <div
-                  key={status}
-                  className={statusConfig[status].dot}
-                  style={{ width: `${(statusCounts[status] / totalBusinesses) * 100}%` }}
-                />
-              ) : null,
-            )}
-          </div>
-
-          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-            {statusOrder.map((status) => (
-              <div key={status} className="flex items-center gap-2">
-                <span className={cls('h-2 w-2 shrink-0 rounded-full', statusConfig[status].dot)} />
-                <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-slate-900">
-                    {statusCounts[status]}
-                    <span className="ml-1 text-xs font-medium text-slate-400">
-                      {Math.round((statusCounts[status] / totalBusinesses) * 100)}%
-                    </span>
-                  </p>
-                  <p className="truncate text-xs font-semibold text-slate-400">{statusConfig[status].label}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm shadow-slate-200/40">
-          <h2 className="text-base font-extrabold text-slate-900">User Snapshot</h2>
-          <div className="mt-4 space-y-3">
-            <SummaryLine label="Active Users" value={activeUsers} />
-            <SummaryLine label="Business Memberships" value={memberships.length} />
-          </div>
-        </div>
+      {/* Charts */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <section className="card p-5 xl:col-span-3">
+          <h2 className="text-[15px] font-bold text-slate-900">New businesses per month</h2>
+          <p className="mb-5 text-xs text-slate-500">Sign-ups over the last 6 months</p>
+          <SignupsChart businesses={businesses} />
+        </section>
+        <section className="card p-5 xl:col-span-2">
+          <h2 className="text-[15px] font-bold text-slate-900">Business status</h2>
+          <p className="mb-5 text-xs text-slate-500">Where every business stands today. Select one to filter.</p>
+          <StatusBar counts={statusCounts} onSelect={(s) => onOpenBusinesses(s)} />
+        </section>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
-        <div className="border-b border-slate-100 p-5">
-          <h2 className="text-base font-extrabold text-slate-900">Recently Added Businesses</h2>
-          <p className="text-xs font-medium text-slate-400">The latest signups across the platform.</p>
+      {/* Recent sign-ups */}
+      <section className="card overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <div>
+            <h2 className="text-[15px] font-bold text-slate-900">Recent sign-ups</h2>
+            <p className="text-xs text-slate-500">The newest businesses on GeoStella</p>
+          </div>
+          <button onClick={() => onOpenBusinesses('all')} className="btn-ghost h-8 text-xs text-indigo-700">
+            All businesses <i className="ri-arrow-right-s-line" aria-hidden="true" />
+          </button>
         </div>
-
-        {recentBusinesses.length === 0 ? (
-          <p className="p-5 text-sm font-medium text-slate-400">No businesses have been added yet.</p>
+        {recent.length === 0 ? (
+          <p className="border-t border-slate-100 px-5 py-10 text-center text-sm text-slate-500">No businesses yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-100 bg-slate-50/70">
-                <tr>
-                  {['Business', 'Owner', 'Status', 'Created'].map((header) => (
-                    <th
-                      key={header}
-                      className="whitespace-nowrap px-5 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                    >
-                      {header}
-                    </th>
-                  ))}
-                </tr>
+              <thead className="table-head border-y border-slate-100 bg-slate-50">
+                <tr><th>Business</th><th>Owner</th><th>Status</th><th className="!text-right">Signed up</th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
-                {recentBusinesses.map((business) => (
-                  <tr key={business.id} className="transition-colors hover:bg-slate-50/60">
-                    <td className="px-5 py-3.5">
+              <tbody className="divide-y divide-slate-100">
+                {recent.map((b) => (
+                  <tr key={b.id} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-indigo-50 text-xs font-extrabold text-indigo-600">
-                          {business.logo_url ? (
-                            <img src={business.logo_url} alt="" className="h-full w-full object-cover" />
-                          ) : (
-                            initials(business.business_name)
-                          )}
-                        </div>
-                        <p className="truncate text-sm font-extrabold text-slate-900">{business.business_name}</p>
+                        <BusinessLogo business={b} size="sm" />
+                        <span className="truncate text-sm font-semibold text-slate-900">{b.business_name}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 text-sm text-slate-500">{ownerName(business.owner_id)}</td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={business.status} />
-                    </td>
-                    <td className="px-5 py-3.5 text-sm text-slate-500">{formatDate(business.created_at)}</td>
+                    <td className="px-5 py-3 text-sm text-slate-600">{profileById.get(b.owner_id)?.name ?? 'Unknown owner'}</td>
+                    <td className="px-5 py-3"><StatusBadge status={b.status} /></td>
+                    <td className="tabular px-5 py-3 text-right text-sm text-slate-600">{formatDate(b.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

@@ -186,21 +186,21 @@ export function exportRowsPdf<T>({ title, filename, subtitle, columns, rows, tot
           * { box-sizing: border-box; }
           @page { size: A4 landscape; margin: 14mm; }
           body { font-family: Arial, sans-serif; color: #1e293b; margin: 0; background: #fff; }
-          .header { display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 3px solid #4f46e5; padding-bottom: 14px; margin-bottom: 18px; }
+          .header { display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 3px solid #2656de; padding-bottom: 14px; margin-bottom: 18px; }
           .brand { display: flex; align-items: center; gap: 10px; }
-          .mark { width: 40px; height: 40px; border-radius: 10px; background: #fff; border: 1px solid #dbe3f0; color: #4f46e5; display: flex; align-items: center; justify-content: center; font-weight: 800; padding: 4px; }
+          .mark { width: 40px; height: 40px; border-radius: 10px; background: #fff; border: 1px solid #dbe3f0; color: #2656de; display: flex; align-items: center; justify-content: center; font-weight: 800; padding: 4px; }
           h1 { font-size: 21px; margin: 0 0 4px; }
-          .subtitle { color: #64748b; font-size: 12px; }
-          .meta { text-align: right; color: #64748b; font-size: 11px; line-height: 1.5; }
+          .subtitle { color: #646f85; font-size: 12px; }
+          .meta { text-align: right; color: #646f85; font-size: 11px; line-height: 1.5; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: auto; }
-          th { background: #eef2ff; color: #3730a3; text-align: left; padding: 9px 8px; border: 1px solid #dbe3f0; text-transform: uppercase; font-size: 9px; letter-spacing: .04em; }
-          td { padding: 8px; border: 1px solid #e2e8f0; vertical-align: top; }
-          tr:nth-child(even) td { background: #f8fafc; }
+          th { background: #eff4ff; color: #3730a3; text-align: left; padding: 9px 8px; border: 1px solid #dbe3f0; text-transform: uppercase; font-size: 9px; letter-spacing: .04em; }
+          td { padding: 8px; border: 1px solid #e2e5eb; vertical-align: top; }
+          tr:nth-child(even) td { background: #f7f8fa; }
           .totals { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
-          .totals div { border: 1px solid #dbe3f0; border-left: 4px solid #4f46e5; border-radius: 8px; padding: 9px 12px; min-width: 170px; }
-          .totals span { color: #64748b; display: block; font-size: 10px; text-transform: uppercase; }
+          .totals div { border: 1px solid #dbe3f0; border-left: 4px solid #2656de; border-radius: 8px; padding: 9px 12px; min-width: 170px; }
+          .totals span { color: #646f85; display: block; font-size: 10px; text-transform: uppercase; }
           .totals strong { display: block; margin-top: 3px; font-size: 15px; }
-          .footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; color: #94a3b8; font-size: 10px; }
+          .footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #e2e5eb; display: flex; justify-content: space-between; color: #96a0b2; font-size: 10px; }
           @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
         </style>
       </head>

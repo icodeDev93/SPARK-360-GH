@@ -19,7 +19,8 @@ type UserRole = 'owner' | 'manager' | 'cashier';
 interface CreateUserRequest {
   name: string;
   email: string;
-  password: string;
+  // Omit to invite: the person gets an email link and sets their own password.
+  password?: string;
   role: UserRole;
   status?: 'Active' | 'Inactive';
   permissionOverrides?: { granted?: string[]; revoked?: string[] };
@@ -31,6 +32,16 @@ const json = (request: Request, body: unknown, status = 200) =>
     status,
     headers: { ...corsHeaders(request), 'Content-Type': 'application/json' },
   });
+
+// Where the invite link should land: the owner's own site when it's a normal web
+// origin we trust, otherwise the public site (the desktop app's origin can't be
+// opened from an email).
+const inviteRedirect = (request: Request) => {
+  const origin = request.headers.get('Origin') ?? '';
+  const usableOrigin = allowedOrigins.includes(origin) && /^https?:\/\//.test(origin) && !origin.includes('tauri.localhost');
+  const base = usableOrigin ? origin : (Deno.env.get('SUPABASE_PUBLIC_URL') ?? Deno.env.get('SITE_URL') ?? origin);
+  return `${base.replace(/\/+$/, '')}/accept-invite`;
+};
 
 const initials = (name: string) =>
   name.trim().split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase() || 'US';
@@ -63,9 +74,8 @@ Deno.serve(async (request) => {
     .single();
 
   if (actorError || !actor) return json(request, { error: 'Current user profile was not found.' }, 403);
-  if (actor.status !== 'Active' || !['owner', 'manager'].includes(actor.role)) {
-    return json(request, { error: 'Only owners and managers can create users.' }, 403);
-  }
+  if (actor.status !== 'Active') return json(request, { error: 'Only active users can create users.' }, 403);
+  if (actor.role !== 'owner') return json(request, { error: 'Only an owner can create a user account.' }, 403);
 
   const { error: rateLimitError } = await supabase.rpc('check_rate_limit_for_actor', {
     actor_id: actor.id,
@@ -94,13 +104,16 @@ Deno.serve(async (request) => {
 
   if (!name) return json(request, { error: 'Name is required.' }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(request, { error: 'A valid email address is required.' }, 400);
-  if (!password || password.length < 10) return json(request, { error: 'Password must be at least 10 characters.' }, 400);
+  const inviteMode = !password;
+  if (!inviteMode && password.length < 10) return json(request, { error: 'Password must be at least 10 characters.' }, 400);
   if (!['owner', 'manager', 'cashier'].includes(role)) return json(request, { error: 'Invalid user role.' }, 400);
   if (role === 'owner' && actor.role !== 'owner') return json(request, { error: 'Only an owner can create another owner.' }, 403);
-  if (role === 'cashier' && !businessId) return json(request, { error: 'Attendants must be assigned to one business.' }, 400);
+  if (role !== 'owner' && !businessId) return json(request, { error: 'Managers and attendants must be assigned to one business.' }, 400);
+
+  const actorIsOwner = true;
 
   let accessibleBusinessIds: string[] = [];
-  if (actor.role === 'owner') {
+  if (actorIsOwner) {
     const { data: canonical, error } = await supabase
       .from('businesses')
       .select('id')
@@ -127,15 +140,21 @@ Deno.serve(async (request) => {
     accessibleBusinessIds = (data ?? []).map((business) => business.business_id);
   }
 
-  if (role === 'cashier' && businessId && !accessibleBusinessIds.includes(businessId)) {
+  if (role !== 'owner' && businessId && !accessibleBusinessIds.includes(businessId)) {
     return json(request, { error: 'You do not have access to the selected business.' }, 403);
   }
 
+  // Invite mode: create the account unconfirmed and without a password (no email
+  // is sent by this call). The invite email goes out only after the profile and
+  // business membership are in place, so nobody receives a dead link.
   const { data: created, error: createError } = await supabase.auth.admin.createUser({
     email,
-    password,
-    email_confirm: true,
-    user_metadata: { name, role },
+    ...(inviteMode ? {} : { password }),
+    email_confirm: !inviteMode,
+    // The auth trigger creates a profile before this function can attach the
+    // business. Bootstrap it as owner, then immediately replace the profile
+    // with the validated business-scoped role below.
+    user_metadata: { name, role: 'owner' },
   });
 
   if (createError || !created.user) {
@@ -151,8 +170,9 @@ Deno.serve(async (request) => {
     avatar_color: role === 'manager' ? 'bg-emerald-600' : role === 'cashier' ? 'bg-amber-600' : 'bg-indigo-600',
     status,
     permission_overrides: permissionOverrides,
-    primary_business_id: role === 'cashier' ? businessId : null,
-    business_access: role === 'cashier' ? 'assigned' : 'all',
+    primary_business_id: role === 'owner' ? null : businessId,
+    business_access: role === 'owner' ? 'all' : 'assigned',
+    account_owner_id: role === 'owner' ? null : actor.id,
   };
 
   const { data: profile, error: profileError } = await supabase
@@ -166,13 +186,11 @@ Deno.serve(async (request) => {
     return json(request, { error: profileError.message }, 400);
   }
 
-  const membershipBusinessIds = role === 'cashier'
-    ? [businessId]
-    : accessibleBusinessIds;
+  const membershipBusinessIds = role === 'owner' ? accessibleBusinessIds : [businessId];
 
   const membershipRows = membershipBusinessIds
     .filter((id): id is string => Boolean(id))
-    .map((id) => ({ business_id: id, user_id: created.user.id, role }));
+    .map((id) => ({ business_id: id, user_id: created.user.id, role, permission_overrides: permissionOverrides }));
 
   if (membershipRows.length) {
     const { error: membershipError } = await supabase.from('business_users').insert(membershipRows);
@@ -183,5 +201,35 @@ Deno.serve(async (request) => {
     }
   }
 
-  return json(request, { profile });
+  let businessName: string | null = null;
+  if (businessId) {
+    const { data: business } = await supabase.from('businesses').select('business_name').eq('id', businessId).maybeSingle();
+    businessName = business?.business_name ?? null;
+  }
+  const { data: inviter } = await supabase.from('profiles').select('name').eq('id', actor.id).maybeSingle();
+
+  const rollback = async () => {
+    await supabase.from('business_users').delete().eq('user_id', created.user.id);
+    await supabase.from('profiles').delete().eq('id', created.user.id);
+    await supabase.auth.admin.deleteUser(created.user.id);
+  };
+
+  // business_name / invited_by are used by the branded invite email template.
+  const { error: metadataError } = await supabase.auth.admin.updateUserById(created.user.id, {
+    user_metadata: { name, role, business_name: businessName ?? 'GeoStella', invited_by: inviter?.name ?? null },
+  });
+  if (metadataError) {
+    await rollback();
+    return json(request, { error: metadataError.message }, 400);
+  }
+
+  if (inviteMode) {
+    const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, { redirectTo: inviteRedirect(request) });
+    if (inviteError) {
+      await rollback();
+      return json(request, { error: `The invite email could not be sent: ${inviteError.message}` }, 502);
+    }
+  }
+
+  return json(request, { profile, invited: inviteMode });
 });

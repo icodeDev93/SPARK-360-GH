@@ -39,9 +39,9 @@ export default function POSPage() {
   const cartCount = cartItems.reduce((sum, i) => sum + i.qty, 0);
 
   return (
-    <div className="h-screen overflow-hidden bg-slate-50">
+    <div className="h-screen overflow-hidden bg-[rgb(var(--page-bg))]">
       <Sidebar />
-      <div className={`flex flex-col h-full min-w-0 transition-[margin] duration-200 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
+      <div className={`flex flex-col h-full min-w-0 transition-[margin] duration-200 ${isCollapsed ? 'lg:ml-[76px]' : 'lg:ml-64'}`}>
         <Topbar />
         <div className="pt-16 flex flex-1 h-screen overflow-hidden min-w-0">
           {/* Product Browser */}

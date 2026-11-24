@@ -1,108 +1,114 @@
 import type { BusinessRow, BusinessStatus, ProfileRow } from '@/types';
-import type { StatusFilter } from '@/lib/status';
-import { cls, formatDate, initials, titleCase } from '@/lib/format';
+import { statusOrder, type StatusAction, type StatusFilter } from '@/lib/status';
+import { cls, formatDate, titleCase } from '@/lib/format';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { BusinessActions } from '@/components/business/BusinessActions';
+import { BusinessLogo } from '@/components/business/BusinessCard';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagination } from '@/lib/usePagination';
 
 export function BusinessesPage({
   businesses,
+  totalCount,
+  statusCounts,
   profileById,
   actionId,
   search,
   statusFilter,
   onSearch,
   onStatusFilter,
-  onUpdateStatus,
+  onAction,
 }: {
   businesses: BusinessRow[];
+  totalCount: number;
+  statusCounts: Record<BusinessStatus, number>;
   profileById: Map<string, ProfileRow>;
   actionId: string;
   search: string;
   statusFilter: StatusFilter;
   onSearch: (value: string) => void;
   onStatusFilter: (value: StatusFilter) => void;
-  onUpdateStatus: (business: BusinessRow, status: BusinessStatus) => void;
+  onAction: (business: BusinessRow, action: StatusAction) => void;
 }) {
+  const pager = usePagination(businesses, `${search}|${statusFilter}`);
+  const filtered = search.trim() !== '' || statusFilter !== 'all';
+
+  const filters: { key: StatusFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'All', count: totalCount },
+    ...statusOrder.map((s) => ({ key: s as StatusFilter, label: titleCase(s), count: statusCounts[s] })),
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm shadow-slate-200/40 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex max-w-md flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 transition-colors focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-          <i className="ri-search-line text-slate-400" />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-sm">
+          <i className="ri-search-line pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
             value={search}
             onChange={(event) => onSearch(event.target.value)}
-            placeholder="Search businesses, owners, email..."
-            className="min-w-0 flex-1 bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
+            placeholder="Search name, owner, email or address"
+            aria-label="Search businesses"
+            className="input pl-9"
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'pending', 'active', 'inactive', 'archived'] as StatusFilter[]).map((status) => (
-            <button
-              key={status}
-              onClick={() => onStatusFilter(status)}
-              className={cls(
-                'rounded-lg px-3 py-2 text-xs font-extrabold transition-colors',
-                statusFilter === status
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:text-indigo-600',
-              )}
-            >
-              {status === 'all' ? 'All' : titleCase(status)}
-            </button>
-          ))}
+        <div className="flex gap-1 overflow-x-auto rounded-lg bg-slate-200/60 p-1" role="tablist" aria-label="Filter by status">
+          {filters.map((f) => {
+            const active = statusFilter === f.key;
+            return (
+              <button
+                key={f.key}
+                role="tab"
+                aria-selected={active}
+                onClick={() => onStatusFilter(f.key)}
+                className={cls(
+                  'flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-semibold',
+                  active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                {f.label}
+                <span className={cls('tabular rounded px-1.5 text-[11px] font-bold', active ? 'bg-indigo-50 text-indigo-700' : 'bg-white/70 text-slate-500')}>{f.count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {businesses.length === 0 ? (
-        <EmptyState icon="ri-building-line" title="No businesses found" text="Try a different search or status filter." />
+        <EmptyState icon="ri-search-eye-line" title="No businesses match" text="Try a different search or status filter.">
+          {(search || statusFilter !== 'all') && (
+            <button onClick={() => { onSearch(''); onStatusFilter('all'); }} className="btn-secondary">Clear filters</button>
+          )}
+        </EmptyState>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
+        <div className="card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="border-b border-slate-100 bg-slate-50/70">
-                <tr>
-                  {['Business', 'Owner', 'Address', 'Status', 'Created', 'Actions'].map((header) => (
-                    <th
-                      key={header}
-                      className="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                    >
-                      {header}
-                    </th>
-                  ))}
-                </tr>
+            <table className="w-full min-w-[860px]">
+              <thead className="table-head border-b border-slate-100 bg-slate-50">
+                <tr><th>Business</th><th>Owner</th><th>Status</th><th>Signed up</th><th className="!text-right">Actions</th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
-                {businesses.map((business) => {
+              <tbody className="divide-y divide-slate-100">
+                {pager.pageItems.map((business) => {
                   const owner = profileById.get(business.owner_id);
                   return (
-                    <tr key={business.id} className="transition-colors hover:bg-slate-50/60">
-                      <td className="px-5 py-4">
+                    <tr key={business.id} className="align-middle hover:bg-slate-50/70">
+                      <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 text-sm font-extrabold text-indigo-600">
-                            {business.logo_url ? (
-                              <img src={business.logo_url} alt="" className="h-full w-full object-cover" />
-                            ) : (
-                              initials(business.business_name)
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-sm font-extrabold text-slate-900">{business.business_name}</p>
-                            <p className="text-xs font-medium text-slate-400">{business.email || business.phone || 'No contact'}</p>
+                          <BusinessLogo business={business} />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">{business.business_name}</p>
+                            <p className="max-w-[18rem] truncate text-xs text-slate-500">{business.address || 'No address'}</p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-bold text-slate-700">{owner?.name ?? 'Unknown owner'}</p>
-                        <p className="text-xs text-slate-400">{owner?.email ?? business.owner_id}</p>
+                      <td className="px-5 py-3.5">
+                        <p className="text-sm font-medium text-slate-800">{owner?.name ?? 'Unknown owner'}</p>
+                        <p className="max-w-[16rem] truncate text-xs text-slate-500">{owner?.email ?? business.email ?? business.owner_id}</p>
                       </td>
-                      <td className="px-5 py-4 text-sm text-slate-500">{business.address || 'No address'}</td>
-                      <td className="px-5 py-4">
-                        <StatusBadge status={business.status} />
-                      </td>
-                      <td className="px-5 py-4 text-sm text-slate-500">{formatDate(business.created_at)}</td>
-                      <td className="px-5 py-4">
-                        <BusinessActions business={business} actionId={actionId} onUpdateStatus={onUpdateStatus} />
+                      <td className="px-5 py-3.5"><StatusBadge status={business.status} /></td>
+                      <td className="tabular whitespace-nowrap px-5 py-3.5 text-sm text-slate-600">{formatDate(business.created_at)}</td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex justify-end"><BusinessActions business={business} actionId={actionId} onAction={onAction} /></div>
                       </td>
                     </tr>
                   );
@@ -110,6 +116,16 @@ export function BusinessesPage({
               </tbody>
             </table>
           </div>
+          <Pagination
+            className="border-t border-slate-100"
+            page={pager.page}
+            pageCount={pager.pageCount}
+            from={pager.from}
+            to={pager.to}
+            total={pager.total}
+            noun={filtered ? `matching businesses (${totalCount} in total)` : 'businesses'}
+            onPage={pager.setPage}
+          />
         </div>
       )}
     </div>

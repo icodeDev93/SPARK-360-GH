@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth, ALL_PERMISSIONS, type DynamicPermissions } from '@/hooks/useAuth';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -57,7 +57,7 @@ export default function RolePermissionsSection() {
     setSaving(true);
     setError('');
     try {
-      const { error: err } = await supabase
+      const { error: err } = await api
         .from('business_role_permissions')
         .upsert(
           [

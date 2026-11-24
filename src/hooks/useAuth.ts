@@ -1,9 +1,10 @@
-import { createContext, useContext, useState, useEffect, useRef, createElement, type ReactNode } from 'react';
-import { supabase } from '@/lib/supabase';
+import { createContext, useContext, useState, useEffect, useRef, useCallback, createElement, type ReactNode } from 'react';
+import { api } from '@/lib/api';
 import { writeLog } from '@/lib/activityLog';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { isNetworkError } from '@/lib/localCache';
 import { getStoredActiveBusinessId, setStoredActiveBusinessId } from '@/lib/businessScope';
+import { reportAppError } from '@/lib/appErrors';
 
 export type UserRole = 'cashier' | 'manager' | 'owner';
 
@@ -31,7 +32,7 @@ const ADMIN_PERMISSIONS = [
   'stock-transfer', 'reports', 'settings', 'users', 'logs',
 ];
 
-// Static fallback used while Supabase loads (and for display in users/page.tsx)
+// Static fallback used while permissions load (and for display in users/page.tsx)
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   owner:   ADMIN_PERMISSIONS,
   manager: ['dashboard', 'pos', 'sales-history', 'customers', 'credit', 'purchases', 'inventory', 'expenses', 'bank-deposit', 'stock-transfer', 'reports'],
@@ -97,6 +98,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   updateAvatar: (avatarUrl: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (nextPassword: string) => Promise<{ success: boolean; error?: string }>;
+  activateBusiness: (businessId: string) => Promise<boolean>;
   hasPermission: (permission: string) => boolean;
 }
 
@@ -108,6 +110,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [rolePermissions, setRolePermissions] = useState<DynamicPermissions>(DEFAULT_DYNAMIC);
   const [permissionBusinessId, setPermissionBusinessId] = useState<string | null>(() => getStoredActiveBusinessId());
+  const currentUserId = currentUser?.id;
+  const hasAllBusinessAccess = currentUser?.businessAccess === 'all';
+
+  const activateBusiness = useCallback(async (businessId: string): Promise<boolean> => {
+    if (!currentUserId) return false;
+    const permissionsRequest = api
+      .from('business_role_permissions')
+      .select('role, permissions')
+      .eq('business_id', businessId);
+    if (hasAllBusinessAccess) {
+      const { data } = await permissionsRequest;
+      const perms = { ...DEFAULT_DYNAMIC };
+      (data ?? []).forEach((row: { role: string; permissions: string[] }) => {
+        if (row.role === 'manager' || row.role === 'cashier') perms[row.role] = row.permissions;
+      });
+      setRolePermissions(perms);
+      return true;
+    }
+    const [membershipResult, permissionsResult] = await Promise.all([
+      api.from('business_users').select('role, permission_overrides')
+        .eq('business_id', businessId).eq('user_id', currentUserId).limit(1),
+      permissionsRequest,
+    ]);
+    const membership = membershipResult.data?.[0];
+    if (membershipResult.error || (membership?.role !== 'manager' && membership?.role !== 'cashier')) return false;
+    const overrides = membership.permission_overrides as PermissionOverrides | null | undefined;
+    setCurrentUser((user) => user ? {
+      ...user,
+      role: membership.role as UserRole,
+      permissionOverrides: { granted: overrides?.granted ?? [], revoked: overrides?.revoked ?? [] },
+    } : user);
+    const perms = { ...DEFAULT_DYNAMIC };
+    (permissionsResult.data ?? []).forEach((row: { role: string; permissions: string[] }) => {
+      if (row.role === 'manager' || row.role === 'cashier') perms[row.role] = row.permissions;
+    });
+    setRolePermissions(perms);
+    return true;
+  }, [currentUserId, hasAllBusinessAccess]);
 
   useEffect(() => {
     const onBusinessChanged = (event: Event) => {
@@ -117,6 +157,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('bizzyapp:business-changed', onBusinessChanged);
   }, []);
 
+  useEffect(() => {
+    const { data: listener } = api.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || (!session && event === 'TOKEN_REFRESHED')) {
+        setStoredActiveBusinessId(null);
+        setCurrentUser(null);
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  // For non-owners, the selected business membership determines the effective role.
+  useEffect(() => {
+    if (!currentUser?.id || !permissionBusinessId || currentUser.businessAccess === 'all') return;
+    void activateBusiness(permissionBusinessId);
+  }, [activateBusiness, currentUser?.id, currentUser?.businessAccess, permissionBusinessId]);
+
   // Load permissions for the selected business and subscribe only to that tenant.
   useEffect(() => {
     if (!currentUser || !permissionBusinessId) {
@@ -125,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     (async () => {
       try {
-        const { data } = await supabase
+        const { data } = await api
           .from('business_role_permissions')
           .select('role, permissions')
           .eq('business_id', permissionBusinessId);
@@ -139,11 +195,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setRolePermissions(perms);
         }
       } catch (error) {
-        console.warn('Unable to load role permissions from Supabase.', error);
+        console.warn('Unable to load role permissions from the server.', error);
+        reportAppError('Permissions could not be refreshed', error, { level: 'warning' });
       }
     })();
 
-    const channel = supabase
+    const channel = api
       .channel(`role_permissions_${permissionBusinessId}`)
       .on(
         'postgres_changes',
@@ -157,30 +214,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [currentUser, permissionBusinessId]);
 
   // Subscribe to own profile changes (e.g. owner updates permission overrides)
   useEffect(() => {
     if (!currentUser?.id) return;
-    const channel = supabase
+    const channel = api
       .channel(`profile_${currentUser.id}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentUser.id}` },
-        (payload) => { setCurrentUser(mapRow(payload.new as Record<string, unknown>)); },
+        (payload) => {
+          const updated = mapRow(payload.new as Record<string, unknown>);
+          setCurrentUser((existing) => updated.businessAccess === 'assigned' && existing
+            ? { ...updated, role: existing.role }
+            : updated);
+        },
       )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [currentUser?.id]);
 
   // Restore session on mount
   useEffect(() => {
     (async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const { data: { session } } = await api.auth.getSession();
         if (session?.user?.id) {
-          const { data: profile } = await supabase
+          const { data: profile } = await api
             .from('profiles')
             .select('*')
             .eq('id', session.user.id)
@@ -191,7 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch (error) {
-        console.warn('Using cached auth profile because Supabase session restore failed.', error);
+        console.warn('Using cached auth profile because session restore failed.', error);
       } finally {
         setSessionLoading(false);
       }
@@ -202,7 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const normalizedEmail = email.toLowerCase().trim();
     setAuthLoading(true);
     try {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      const { data: authData, error: authError } = await api.auth.signInWithPassword({
         email: normalizedEmail,
         password,
       });
@@ -210,29 +272,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (authError || !authData.user) {
         const msg = authError?.message ?? '';
         if (msg.toLowerCase().includes('not confirmed') || msg.toLowerCase().includes('email_not_confirmed')) {
-          return { success: false, error: 'Your account is not confirmed. Ask the owner to confirm it in Supabase.' };
+          return { success: false, error: 'Please confirm your email first. Open the confirmation link we emailed you, then sign in.' };
         }
         return { success: false, error: msg || 'Invalid email or password.' };
       }
 
-      const { data: profile, error: profileError } = await supabase
+      const { data: profile, error: profileError } = await api
         .from('profiles')
         .select('*')
         .eq('id', authData.user.id)
         .single();
 
       if (profileError || !profile) {
-        await supabase.auth.signOut();
+        await api.auth.signOut();
         return { success: false, error: 'No profile found for this account. Ask the owner to create one in the profiles table.' };
       }
 
       const user = mapRow(profile);
 
-      if (user.role === 'cashier') {
+      if (user.role !== 'owner') {
         let hasActiveBusiness = false;
         let accessFailed = false;
         for (let attempt = 1; attempt <= 3; attempt += 1) {
-          const { data: accessible, error: accessError } = await supabase.rpc('get_accessible_businesses');
+          const { data: accessible, error: accessError } = await api.rpc('get_accessible_businesses');
           accessFailed = Boolean(accessError);
           hasActiveBusiness = !accessError && Boolean(user.primaryBusinessId)
             && Array.isArray(accessible)
@@ -241,7 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 450));
         }
         if (!hasActiveBusiness) {
-          await supabase.auth.signOut();
+          await api.auth.signOut();
           return { success: false, error: accessFailed
             ? 'Unable to verify business access right now. Check your connection and try again.'
             : 'You are not assigned to an active business. Ask your business owner to check your Assigned Business in Edit User.' };
@@ -249,7 +311,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setCurrentUser(user);
-      if (user.role !== 'cashier') setStoredActiveBusinessId(null);
+      if (user.role === 'owner') setStoredActiveBusinessId(null);
       writeLog(user, { category: 'auth', action: 'login', description: `${user.name} (${ROLE_LABELS[user.role].label}) logged in` });
       return { success: true };
     } catch (error) {
@@ -263,8 +325,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (currentUser) {
       await writeLog(currentUser, { category: 'auth', action: 'logout', description: `${currentUser.name} (${ROLE_LABELS[currentUser.role].label}) logged out` });
     }
-    await supabase.auth.signOut().catch((error) => {
-      console.warn('Unable to sign out from Supabase. Local session was cleared.', error);
+    await api.auth.signOut().catch((error) => {
+      console.warn('Unable to sign out on the server. Local session was cleared.', error);
     });
     setStoredActiveBusinessId(null);
     setCurrentUser(null);
@@ -292,13 +354,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [currentUser]);
 
   const updateAvatar = async (avatarUrl: string): Promise<{ success: boolean; error?: string }> => {
-    const { data, error } = await supabase.rpc('update_own_profile_avatar', {
+    const { data, error } = await api.rpc('update_own_profile_avatar', {
       next_avatar_url: sanitizeUrl(avatarUrl),
     });
     if (error) return { success: false, error: error.message };
     if (data) {
       const user = mapRow(data as Record<string, unknown>);
-      setCurrentUser(user);
+      setCurrentUser((existing) => user.businessAccess === 'assigned' && existing
+        ? { ...user, role: existing.role }
+        : user);
     }
     return { success: true };
   };
@@ -306,7 +370,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updatePassword = async (nextPassword: string): Promise<{ success: boolean; error?: string }> => {
     if (!currentUser) return { success: false, error: 'No active user session.' };
     if (nextPassword.length < 10) return { success: false, error: 'Password must be at least 10 characters.' };
-    const { error } = await supabase.auth.updateUser({ password: nextPassword });
+    const { error } = await api.auth.updateUser({ password: nextPassword });
     if (error) return { success: false, error: error.message };
     return { success: true };
   };
@@ -333,6 +397,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         updateAvatar,
         updatePassword,
+        activateBusiness,
         hasPermission,
       },
     },

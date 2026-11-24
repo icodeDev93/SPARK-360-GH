@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { checkClientRateLimit, rateLimitErrorMessage } from '@/lib/rateLimit';
 import { extensionForUpload, validateUploadFile, type UploadLimitKey } from '@/lib/uploadLimits';
 
@@ -54,14 +54,14 @@ export async function uploadPublicFile({
   const prefix = pathPrefix ? `${pathPrefix.replace(/\/+$/g, '')}/` : '';
   const path = `${prefix}${safeFileName(baseName || file.name, 'file')}-${crypto.randomUUID()}.${ext}`;
 
-  const { error } = await supabase.storage.from(bucket).upload(path, file, {
+  const { error } = await api.storage.from(bucket).upload(path, file, {
     cacheControl,
     contentType: file.type,
     upsert,
   });
   if (error) throw new Error(rateLimitErrorMessage(error) || error.message || 'Upload failed. Please try again.');
 
-  const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+  const { data } = api.storage.from(bucket).getPublicUrl(path);
   if (!data.publicUrl) throw new Error('Upload completed, but no public URL was returned.');
 
   return { bucket, path, publicUrl: data.publicUrl };
@@ -69,6 +69,6 @@ export async function uploadPublicFile({
 
 export async function removeUploadedFile(uploaded: UploadedFile | null | undefined) {
   if (!uploaded) return;
-  const { error } = await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
+  const { error } = await api.storage.from(uploaded.bucket).remove([uploaded.path]);
   if (error) console.warn('Unable to remove uploaded file after failed save.', error);
 }

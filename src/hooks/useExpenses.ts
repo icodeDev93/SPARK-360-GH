@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import type { ExpenseRecord, ExpenseCategory, ExpensePaymentMethod } from '@/types/erp';
 import { totalByCategory, grandTotalGHS } from '@/services/expenseService';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeMultiline, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { createLocalId, loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 export type { ExpenseRecord };
 
@@ -64,13 +65,13 @@ export function useExpenses() {
       if (cached.length) setExpenses(cached);
       if (cachedCategories.length) setCategories(cachedCategories);
       const [expensesRes, categoriesRes] = await Promise.all([
-        supabase
+        api
           .from('expenses').select('*').eq('business_id', activeBusinessId).order('expense_date', { ascending: false }),
-        supabase
+        api
           .from('expense_categories').select('name').eq('business_id', activeBusinessId).order('name'),
       ]);
-      if (expensesRes.error) { console.error(expensesRes.error); setLoading(false); return; }
-      if (categoriesRes.error) console.error(categoriesRes.error);
+      if (expensesRes.error) { console.error(expensesRes.error); reportAppError('Expenses could not be loaded', expensesRes.error); setLoading(false); return; }
+      if (categoriesRes.error) { console.error(categoriesRes.error); reportAppError('Expense categories could not be loaded', categoriesRes.error); }
       const nextExpenses = expensesRes.data ? expensesRes.data.map(toRecord) : [];
       const savedCategories = categoriesRes.data ? (categoriesRes.data as CategoryRow[]).map((row) => row.name) : [];
       const usedCategories = nextExpenses.map((expense) => expense.category).filter(Boolean);
@@ -84,13 +85,13 @@ export function useExpenses() {
 
     fetchExpenses();
 
-    const channel = supabase
+    const channel = api
       .channel('expenses-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `business_id=eq.${activeBusinessId}` }, fetchExpenses)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expense_categories', filter: `business_id=eq.${activeBusinessId}` }, fetchExpenses)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId]);
 
   const addCategory = async (name: string) => {
@@ -105,7 +106,7 @@ export function useExpenses() {
     setCategories(nextCategories);
     saveLocalCollection('expense_categories', nextCategories);
 
-    const { error } = await supabase
+    const { error } = await api
       .from('expense_categories')
       .insert({ business_id: activeBusinessId, name: cleanName });
     if (error) {
@@ -137,7 +138,7 @@ export function useExpenses() {
     saveLocalCollection('expense_categories', nextCategories);
     saveLocalCollection('expenses', nextExpenses);
 
-    const categoryUpdate = await supabase
+    const categoryUpdate = await api
       .from('expense_categories')
       .update({ name: cleanNext })
       .eq('business_id', activeBusinessId)
@@ -152,7 +153,7 @@ export function useExpenses() {
     }
 
     if (!categoryUpdate.data) {
-      const { error: insertError } = await supabase
+      const { error: insertError } = await api
         .from('expense_categories')
         .insert({ business_id: activeBusinessId, name: cleanNext });
       if (insertError) {
@@ -162,7 +163,7 @@ export function useExpenses() {
       }
     }
 
-    const { error: expenseError } = await supabase
+    const { error: expenseError } = await api
       .from('expenses')
       .update({ category: cleanNext })
       .eq('business_id', activeBusinessId)
@@ -191,7 +192,7 @@ export function useExpenses() {
     const nextCategories = categories.filter((category) => category !== cleanName);
     setCategories(nextCategories);
     saveLocalCollection('expense_categories', nextCategories);
-    const { error } = await supabase
+    const { error } = await api
       .from('expense_categories')
       .delete()
       .eq('business_id', activeBusinessId)
@@ -210,7 +211,7 @@ export function useExpenses() {
     const nextExpenses = [rec, ...expenses];
     setExpenses(nextExpenses);
     saveLocalCollection('expenses', nextExpenses);
-    const { data: inserted, error } = await supabase
+    const { data: inserted, error } = await api
       .from('expenses')
       .insert({ id: rec.expenseId, business_id: activeBusinessId, ...toRow(rec) })
       .select('*')
@@ -241,7 +242,7 @@ export function useExpenses() {
     const nextExpenses = expenses.map((e) => e.expenseId === expenseId ? { ...e, ...cleanData } : e);
     setExpenses(nextExpenses);
     saveLocalCollection('expenses', nextExpenses);
-    const { error } = await supabase.from('expenses').update({
+    const { error } = await api.from('expenses').update({
       expense_date: cleanData.date, category: cleanData.category, description: cleanData.description,
       amount: cleanData.amountGHS, paid_by: cleanData.paidBy, notes: cleanData.notes,
       proof_url: cleanData.proofUrl ?? null,
@@ -257,7 +258,7 @@ export function useExpenses() {
     const nextExpenses = expenses.filter((e) => e.expenseId !== expenseId);
     setExpenses(nextExpenses);
     saveLocalCollection('expenses', nextExpenses);
-    const { error } = await supabase.from('expenses').delete().eq('business_id', activeBusinessId).eq('id', expenseId);
+    const { error } = await api.from('expenses').delete().eq('business_id', activeBusinessId).eq('id', expenseId);
     if (error) {
       console.error(error);
       queueLocalMutation('expenses', expenseId, 'delete', { expenseId });

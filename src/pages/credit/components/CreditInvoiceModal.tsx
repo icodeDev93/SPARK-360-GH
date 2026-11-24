@@ -39,8 +39,8 @@ export default function CreditInvoiceModal({ invoice, onClose }: Props) {
 
   const handlePrint = () => {
     const logoHtml = businessLogo
-      ? `<img src="${escapePrintHtml(businessLogo)}" alt="${escapePrintHtml(storeName)} logo" style="width:44px;height:44px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:9px;padding:4px;display:block;margin:0 auto 8px;"/>`
-      : `<div style="width:38px;height:38px;border-radius:9px;background:#4f46e5;color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-size:16px;font-weight:800;">${escapePrintHtml(storeName.slice(0, 1).toUpperCase())}</div>`;
+      ? `<img src="${escapePrintHtml(businessLogo)}" alt="${escapePrintHtml(storeName)} logo" style="width:44px;height:44px;object-fit:contain;background:#fff;border:1px solid #e2e5eb;border-radius:9px;padding:4px;display:block;margin:0 auto 8px;"/>`
+      : `<div style="width:38px;height:38px;border-radius:9px;background:#2656de;color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-size:16px;font-weight:800;">${escapePrintHtml(storeName.slice(0, 1).toUpperCase())}</div>`;
 
     const itemsHtml = invoice.items.map((item, index) => `
       <div class="item">
@@ -58,27 +58,27 @@ export default function CreditInvoiceModal({ invoice, onClose }: Props) {
   <style>
     @page { size: 80mm auto; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 80mm; font-family: 'Courier New', Consolas, Monaco, monospace; font-size: 10pt; color: #0f172a; background: #fff; }
+    html, body { width: 80mm; font-family: 'Courier New', Consolas, Monaco, monospace; font-size: 10pt; color: #111827; background: #fff; }
     .receipt { width: 72mm; margin: 0 auto; padding: 4mm 0; }
     .center { text-align: center; }
     .store { font-size: 12pt; font-weight: 800; margin-bottom: 2px; }
-    .muted { color: #64748b; font-size: 8.5pt; line-height: 1.4; }
-    .title { border-top: 1px dashed #cbd5e1; border-bottom: 1px dashed #cbd5e1; margin-top: 10px; padding: 8px 0; text-align: center; }
-    .title h1 { margin: 0; color: #4f46e5; font-size: 13pt; letter-spacing: 1px; }
+    .muted { color: #646f85; font-size: 8.5pt; line-height: 1.4; }
+    .title { border-top: 1px dashed #cdd3dc; border-bottom: 1px dashed #cdd3dc; margin-top: 10px; padding: 8px 0; text-align: center; }
+    .title h1 { margin: 0; color: #2656de; font-size: 13pt; letter-spacing: 1px; }
     .invoice-no { font-size: 10pt; font-weight: 800; margin-top: 3px; }
     .stamp { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 8pt; font-weight: 900; }
-    .section { border-top: 1px dashed #cbd5e1; padding: 8px 0; }
-    .section-title { font-size: 9pt; font-weight: 800; text-transform: uppercase; margin-bottom: 6px; color: #475569; }
+    .section { border-top: 1px dashed #cdd3dc; padding: 8px 0; }
+    .section-title { font-size: 9pt; font-weight: 800; text-transform: uppercase; margin-bottom: 6px; color: #485468; }
     .row { display: flex; justify-content: space-between; gap: 8px; font-size: 9.5pt; line-height: 1.45; }
     .row span:last-child { text-align: right; font-weight: 700; }
-    .small { font-size: 8pt; color: #64748b; }
-    .item { padding: 7px 0; border-bottom: 1px dotted #e2e8f0; }
+    .small { font-size: 8pt; color: #646f85; }
+    .item { padding: 7px 0; border-bottom: 1px dotted #e2e5eb; }
     .item-title { font-size: 9.5pt; font-weight: 800; line-height: 1.35; margin-bottom: 3px; }
     .item-total { margin-top: 3px; }
-    .total { margin-top: 7px; padding: 8px 0; border-top: 1px solid #94a3b8; font-weight: 900; }
+    .total { margin-top: 7px; padding: 8px 0; border-top: 1px solid #96a0b2; font-weight: 900; }
     .total span { font-size: 13pt; }
-    .balance span { font-size: 17pt; color: #4f46e5; }
-    .note { border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 8px; color: #475569; font-size: 8.5pt; line-height: 1.45; text-align: center; }
+    .balance span { font-size: 17pt; color: #2656de; }
+    .note { border-top: 1px dashed #cdd3dc; padding-top: 8px; margin-top: 8px; color: #485468; font-size: 8.5pt; line-height: 1.45; text-align: center; }
     @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>

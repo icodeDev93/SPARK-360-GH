@@ -1,5 +1,5 @@
 {
-  "name": "bizzy-app-business-management-system",
+  "name": "geostella-business-management-system",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -23,6 +23,7 @@
   "dependencies": {
     "@fontsource/inter": "^5.2.8",
     "@fontsource/manrope": "^5.2.8",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@stripe/react-stripe-js": "4.0.2",
     "@supabase/supabase-js": "^2.57.4",
     "@tauri-apps/api": "^2.11.0",

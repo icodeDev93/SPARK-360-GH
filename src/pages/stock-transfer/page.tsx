@@ -3,10 +3,11 @@ import AppLayout from '@/components/feature/AppLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useInventory } from '@/hooks/useInventory';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
+import { reportAppError } from '@/lib/appErrors';
 import type { InventoryItem } from '@/types/erp';
 import {
   dateRangeLabel,
@@ -117,14 +118,17 @@ export default function StockTransferPage() {
 
   useEffect(() => {
     if (!activeBusinessId) return;
-    supabase
+    api
       .from('stock_transfers')
       .select('*')
       .or(`source_business_id.eq.${activeBusinessId},target_business_id.eq.${activeBusinessId}`)
       .order('created_at', { ascending: false })
       .limit(100)
       .then(({ data, error: fetchError }) => {
-        if (fetchError) console.error(fetchError);
+        if (fetchError) {
+          console.error(fetchError);
+          reportAppError('Stock transfer history could not be loaded', fetchError);
+        }
         else setTransfers((data ?? []) as TransferRow[]);
       });
   }, [activeBusinessId]);
@@ -158,7 +162,7 @@ export default function StockTransferPage() {
     }
 
     setSaving(true);
-    const { data, error: rpcError } = await supabase.rpc('transfer_stock', {
+    const { data, error: rpcError } = await api.rpc('transfer_stock', {
       source_business: activeBusinessId,
       target_business: targetBusinessId,
       source_product_code: sanitizeText(productCode).toUpperCase(),
@@ -191,7 +195,7 @@ export default function StockTransferPage() {
 
   const reverseTransfer = async (transferId: string) => {
     if (!currentUser) return;
-    const { data, error: rpcError } = await supabase.rpc('reverse_stock_transfer', { transfer_id: transferId });
+    const { data, error: rpcError } = await api.rpc('reverse_stock_transfer', { transfer_id: transferId });
     if (rpcError) {
       showWarning(rpcError.message);
       return;

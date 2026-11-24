@@ -1,5 +1,5 @@
 -- =====================================================
--- Bizzy App Business Management System fresh Supabase schema
+-- GeoStella Business Management System fresh Supabase schema
 -- Final architecture: multi-business, Owner/Manager/Cashier,
 -- manual product codes, credit invoices/payments, offline sync,
 -- and stock transfer support.
@@ -620,7 +620,7 @@ create table if not exists public.store_settings (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete restrict,
   settings_key text not null default 'default',
-  store_name text not null default 'Bizzy App Business Management System',
+  store_name text not null default 'GeoStella Business Management System',
   store_address text,
   store_phone text,
   store_email text,
@@ -2025,3 +2025,405 @@ create index if not exists idx_bank_deposits_business_date on public.bank_deposi
 create index if not exists idx_business_role_permissions_business on public.business_role_permissions(business_id);
 
 alter publication supabase_realtime add table public.business_role_permissions;
+
+-- 20261010120000_scope_non_owner_users_to_business.sql
+-- Managers and attendants must be attached to explicit businesses.
+-- Existing managers created by the previous all-business flow keep their memberships,
+-- but switch to membership-based access and receive a primary business.
+
+update public.profiles p
+set
+  primary_business_id = coalesce(
+    p.primary_business_id,
+    (
+      select bu.business_id
+      from public.business_users bu
+      where bu.user_id = p.id
+      order by bu.created_at, bu.id
+      limit 1
+    )
+  ),
+  business_access = 'assigned'
+where p.role in ('manager', 'cashier')
+  and (p.primary_business_id is null or p.business_access is distinct from 'assigned')
+  and exists (select 1 from public.business_users bu where bu.user_id = p.id);
+
+create or replace function public.enforce_non_owner_business_assignment()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.role in ('manager', 'cashier') then
+    if new.primary_business_id is null then
+      raise exception 'Managers and attendants must be assigned to a business';
+    end if;
+    new.business_access := 'assigned';
+  elsif new.role = 'owner' then
+    new.business_access := 'all';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_non_owner_business_assignment on public.profiles;
+create trigger enforce_non_owner_business_assignment
+before insert or update of role, primary_business_id, business_access on public.profiles
+for each row execute function public.enforce_non_owner_business_assignment();
+
+create index if not exists idx_business_users_business_role
+on public.business_users(business_id, role, user_id);
+
+-- Applied migration: 20261010143000_business_membership_roles_and_permissions.sql
+
+-- Make each business membership the source of truth for a user's role and overrides.
+alter table public.business_users
+  add column if not exists permission_overrides jsonb not null
+  default '{"granted":[],"revoked":[]}'::jsonb;
+
+update public.business_users bu
+set permission_overrides = coalesce(p.permission_overrides, '{"granted":[],"revoked":[]}'::jsonb)
+from public.profiles p
+where p.id = bu.user_id
+  and p.primary_business_id = bu.business_id
+  and bu.permission_overrides = '{"granted":[],"revoked":[]}'::jsonb;
+
+create or replace function public.business_role_for(target_business_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p.role = 'owner' and (
+      b.owner_id = p.id
+      or exists (
+        select 1 from public.business_users owner_link
+        where owner_link.business_id = target_business_id
+          and owner_link.user_id = p.id
+          and owner_link.role = 'owner'
+      )
+    ) then 'owner'
+    else (
+      select bu.role
+      from public.business_users bu
+      where bu.business_id = target_business_id
+        and bu.user_id = p.id
+      limit 1
+    )
+  end
+  from public.profiles p
+  join public.businesses b on b.id = target_business_id
+  where p.id = auth.uid()
+    and coalesce(p.status, 'Active') = 'Active'
+  limit 1
+$$;
+
+revoke all on function public.business_role_for(uuid) from public;
+grant execute on function public.business_role_for(uuid) to authenticated;
+grant execute on function public.business_role_for(uuid) to service_role;
+
+create or replace function public.has_business_permission(permission_key text, target_business_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with actor as (
+    select
+      public.business_role_for(target_business_id) as role,
+      case
+        when p.role = 'owner' then p.permission_overrides
+        else coalesce(bu.permission_overrides, '{"granted":[],"revoked":[]}'::jsonb)
+      end as permission_overrides
+    from public.profiles p
+    left join public.business_users bu
+      on bu.user_id = p.id and bu.business_id = target_business_id
+    where p.id = auth.uid()
+      and coalesce(p.status, 'Active') = 'Active'
+    limit 1
+  )
+  select
+    public.can_access_business(target_business_id)
+    and case
+      when coalesce((select role from actor), '') = '' then false
+      when (select role from actor) = 'owner' then true
+      when exists (
+        select 1
+        from jsonb_array_elements_text(coalesce((select permission_overrides from actor)->'revoked', '[]'::jsonb)) p(value)
+        where p.value = permission_key
+      ) then false
+      when exists (
+        select 1
+        from jsonb_array_elements_text(coalesce((select permission_overrides from actor)->'granted', '[]'::jsonb)) p(value)
+        where p.value = permission_key
+      ) then true
+      else coalesce(
+        (
+          select permission_key = any(brp.permissions)
+          from public.business_role_permissions brp
+          where brp.business_id = target_business_id
+            and brp.role = (select role from actor)
+        ),
+        (
+          select permission_key = any(rp.permissions)
+          from public.role_permissions rp
+          where rp.role = (select role from actor)
+        ),
+        false
+      )
+    end
+$$;
+
+revoke all on function public.has_business_permission(text, uuid) from public;
+grant execute on function public.has_business_permission(text, uuid) to authenticated;
+
+do $$
+declare
+  item record;
+begin
+  for item in
+    select * from (values
+      ('sales', 'pos'), ('sale_items', 'pos'), ('customers', 'customers'),
+      ('credit_invoices', 'credit'), ('credit_payments', 'credit'),
+      ('suppliers', 'purchases'), ('purchases', 'purchases'), ('purchase_items', 'purchases'),
+      ('inventory', 'inventory'), ('categories', 'inventory'),
+      ('expenses', 'expenses'), ('expense_categories', 'expenses'),
+      ('banks', 'bank-deposit'), ('bank_deposits', 'bank-deposit'),
+      ('store_settings', 'settings')
+    ) as mapped(table_name, permission_key)
+  loop
+    if to_regclass(format('public.%I', item.table_name)) is not null then
+      execute format('drop policy if exists %I on public.%I', item.table_name || '_permission_delete', item.table_name);
+      execute format(
+        'create policy %I on public.%I for delete to authenticated using (business_id is not null and public.business_role_for(business_id) in (''owner'', ''manager'') and public.has_business_permission(%L, business_id))',
+        item.table_name || '_permission_delete', item.table_name, item.permission_key
+      );
+    end if;
+  end loop;
+end $$;
+
+drop policy if exists business_role_permissions_owner_insert on public.business_role_permissions;
+create policy business_role_permissions_owner_insert
+on public.business_role_permissions for insert to authenticated
+with check (
+  public.business_role_for(business_id) = 'owner'
+  and public.can_access_business(business_id)
+  and updated_by = auth.uid()
+);
+
+drop policy if exists business_role_permissions_owner_update on public.business_role_permissions;
+create policy business_role_permissions_owner_update
+on public.business_role_permissions for update to authenticated
+using (public.business_role_for(business_id) = 'owner' and public.can_access_business(business_id))
+with check (
+  public.business_role_for(business_id) = 'owner'
+  and public.can_access_business(business_id)
+  and updated_by = auth.uid()
+);
+
+drop policy if exists business_role_permissions_owner_delete on public.business_role_permissions;
+create policy business_role_permissions_owner_delete
+on public.business_role_permissions for delete to authenticated
+using (public.business_role_for(business_id) = 'owner' and public.can_access_business(business_id));
+
+drop policy if exists business_users_manage_owner on public.business_users;
+create policy business_users_manage_owner
+on public.business_users for all to authenticated
+using (
+  public.business_role_for(business_id) = 'owner'
+  and public.can_access_business(business_id)
+)
+with check (
+  public.business_role_for(business_id) = 'owner'
+  and public.can_access_business(business_id)
+  and role in ('manager', 'cashier')
+);
+
+drop policy if exists user_logs_business_select on public.user_logs;
+create policy user_logs_business_select
+on public.user_logs for select to authenticated
+using (
+  business_id is not null
+  and public.has_business_permission('logs', business_id)
+);
+
+drop policy if exists user_logs_owner_delete on public.user_logs;
+create policy user_logs_owner_delete
+on public.user_logs for delete to authenticated
+using (
+  business_id is not null
+  and public.business_role_for(business_id) = 'owner'
+  and public.can_manage_business_records(business_id)
+);
+
+create index if not exists idx_business_users_user_business_role
+on public.business_users(user_id, business_id, role);
+
+-- Applied migration: 20261010144500_scope_profile_visibility_by_membership_role.sql
+
+-- Scope profile visibility and management by the actor's role in each shared business.
+create or replace function public.can_access_profile(target_profile_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select target_profile_id = auth.uid()
+  or exists (
+    select 1
+    from public.businesses b
+    where public.business_role_for(b.id) in ('owner', 'manager')
+      and (
+        (b.owner_id = target_profile_id and public.business_role_for(b.id) = 'owner')
+        or exists (
+          select 1
+          from public.business_users target_membership
+          where target_membership.business_id = b.id
+            and target_membership.user_id = target_profile_id
+        )
+      )
+  )
+$$;
+
+create or replace function public.can_manage_profile(target_profile_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select target_profile_id <> auth.uid()
+  and exists (
+    select 1
+    from public.businesses b
+    where public.business_role_for(b.id) in ('owner', 'manager')
+      and (
+        (b.owner_id = target_profile_id and public.business_role_for(b.id) = 'owner')
+        or exists (
+          select 1
+          from public.business_users target_membership
+          where target_membership.business_id = b.id
+            and target_membership.user_id = target_profile_id
+            and (
+              public.business_role_for(b.id) = 'owner'
+              or target_membership.role <> 'owner'
+            )
+        )
+      )
+  )
+$$;
+
+notify pgrst, 'reload schema';
+
+-- Applied migration: 20261010145500_replace_legacy_profile_policies.sql
+
+-- Replace legacy global profile policies with membership-scoped policies.
+drop policy if exists profiles_select_self_or_admin on public.profiles;
+drop policy if exists profiles_select_self_or_owner_manager on public.profiles;
+drop policy if exists profiles_select_business_scoped on public.profiles;
+drop policy if exists profiles_select_platform_admin on public.profiles;
+drop policy if exists profiles_insert_admin on public.profiles;
+drop policy if exists profiles_update_admin on public.profiles;
+drop policy if exists profiles_update_owner_manager on public.profiles;
+drop policy if exists profiles_update_business_scoped on public.profiles;
+drop policy if exists profiles_delete_admin on public.profiles;
+drop policy if exists profiles_delete_owner_manager on public.profiles;
+drop policy if exists profiles_delete_business_scoped on public.profiles;
+
+create policy profiles_select_business_scoped
+on public.profiles for select to authenticated
+using (public.can_access_profile(id));
+
+create policy profiles_select_platform_admin
+on public.profiles for select to authenticated
+using (public.is_platform_admin());
+
+create policy profiles_update_business_scoped
+on public.profiles for update to authenticated
+using (public.can_manage_profile(id))
+with check (public.can_manage_profile(id));
+
+create policy profiles_delete_business_scoped
+on public.profiles for delete to authenticated
+using (public.can_manage_profile(id));
+
+grant select on public.profiles to authenticated;
+notify pgrst, 'reload schema';
+
+-- Applied migration: 20261010152000_bind_staff_accounts_to_creating_owner.sql
+
+-- Bind every staff account to the owner who originally created it.
+alter table public.profiles
+  add column if not exists account_owner_id uuid references public.profiles(id) on delete restrict;
+
+update public.profiles p
+set account_owner_id = b.owner_id
+from public.businesses b
+where p.role in ('manager', 'cashier')
+  and p.account_owner_id is null
+  and b.id = p.primary_business_id;
+
+create index if not exists idx_profiles_account_owner
+on public.profiles(account_owner_id)
+where account_owner_id is not null;
+
+create or replace function public.enforce_staff_account_owner()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.role = 'owner' then
+    new.account_owner_id := null;
+  elsif new.role in ('manager', 'cashier') and new.account_owner_id is null then
+    raise exception 'Staff accounts must be associated with their creating owner';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_staff_account_owner on public.profiles;
+create trigger enforce_staff_account_owner
+before insert or update of role, account_owner_id on public.profiles
+for each row execute function public.enforce_staff_account_owner();
+
+create or replace function public.enforce_staff_membership_owner()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  staff_owner uuid;
+begin
+  if new.role = 'owner' then return new; end if;
+
+  select p.account_owner_id into staff_owner
+  from public.profiles p
+  where p.id = new.user_id;
+
+  if staff_owner is null or not exists (
+    select 1
+    from public.businesses b
+    left join public.business_users owner_link
+      on owner_link.business_id = b.id
+      and owner_link.user_id = staff_owner
+      and owner_link.role = 'owner'
+    where b.id = new.business_id
+      and (b.owner_id = staff_owner or owner_link.id is not null)
+  ) then
+    raise exception 'This user belongs to a different owner';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_staff_membership_owner on public.business_users;
+create trigger enforce_staff_membership_owner
+before insert or update of business_id, user_id, role on public.business_users
+for each row execute function public.enforce_staff_membership_owner();
+
+notify pgrst, 'reload schema';

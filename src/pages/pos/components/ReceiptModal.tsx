@@ -69,23 +69,23 @@ export default function ReceiptModal({
   const storePhone = settings.storePhone || activeBusiness?.phone || '';
 
   const handlePrint = () => {
-    const headerBg  = settings.receiptTheme === 'classic' ? '#1e293b' : settings.receiptTheme === 'minimal' ? '#f1f5f9' : '#4f46e5';
+    const headerBg  = settings.receiptTheme === 'classic' ? '#1e293b' : settings.receiptTheme === 'minimal' ? '#eef0f4' : '#2656de';
     const headerTxt = settings.receiptTheme === 'minimal' ? '#1e293b' : '#ffffff';
-    const headerSub = settings.receiptTheme === 'minimal' ? '#64748b' : 'rgba(255,255,255,0.82)';
-    const totalColor = settings.receiptTheme === 'modern' ? '#4f46e5' : '#1e293b';
+    const headerSub = settings.receiptTheme === 'minimal' ? '#646f85' : 'rgba(255,255,255,0.82)';
+    const totalColor = settings.receiptTheme === 'modern' ? '#2656de' : '#1e293b';
 
     const itemsHtml = items.map((item) => `
       <div style="display:flex;align-items:flex-start;margin-bottom:8px;font-size:11px;">
         <div style="flex:1;padding-right:6px;">
           <div style="font-weight:700;color:#1e293b;">${escapePrintHtml(item.name)}</div>
-          <div style="color:#94a3b8;font-size:10px;margin-top:1px;">${settings.currencySymbol}${item.price.toFixed(2)} each</div>
+          <div style="color:#96a0b2;font-size:10px;margin-top:1px;">${settings.currencySymbol}${item.price.toFixed(2)} each</div>
         </div>
-        <div style="width:36px;text-align:center;color:#475569;">x${item.qty}</div>
+        <div style="width:36px;text-align:center;color:#485468;">x${item.qty}</div>
         <div style="width:76px;text-align:right;font-weight:700;color:#1e293b;">${settings.currencySymbol}${(item.price * item.qty).toFixed(2)}</div>
       </div>`).join('');
 
     const taxHtml = settings.receiptShowTax && settings.taxEnabled
-      ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-bottom:5px;">
+      ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#646f85;margin-bottom:5px;">
            <span>${escapePrintHtml(settings.taxLabel)} (${settings.taxRate}%)</span>
            <span>${settings.currencySymbol}${tax.toFixed(2)}</span>
          </div>` : '';
@@ -112,15 +112,15 @@ export default function ReceiptModal({
       }).join('');
       const svgW = x;
       const svg = `<svg width="${svgW}" height="40" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;">${rects}</svg>`;
-      return `<div style="border-top:1px dashed #e2e8f0;padding:10px 14px;text-align:center;">
+      return `<div style="border-top:1px dashed #e2e5eb;padding:10px 14px;text-align:center;">
                 ${svg}
-                <div style="font-size:10px;color:#94a3b8;letter-spacing:3px;margin-top:5px;">${receiptNo}</div>
+                <div style="font-size:10px;color:#96a0b2;letter-spacing:3px;margin-top:5px;">${receiptNo}</div>
               </div>`;
     })() : '';
 
     const footerHtml = settings.receiptFooter
-      ? `<div style="border-top:1px dashed #e2e8f0;padding:8px 14px 14px;text-align:center;">
-           <p style="font-size:10px;color:#94a3b8;line-height:1.6;font-style:italic;">${escapePrintHtml(settings.receiptFooter)}</p>
+      ? `<div style="border-top:1px dashed #e2e5eb;padding:8px 14px 14px;text-align:center;">
+           <p style="font-size:10px;color:#96a0b2;line-height:1.6;font-style:italic;">${escapePrintHtml(settings.receiptFooter)}</p>
          </div>` : '';
 
     const logoHtml = businessLogo
@@ -150,32 +150,32 @@ export default function ReceiptModal({
   </div>
 
   <!-- Meta -->
-  <div style="padding:10px 14px;border-top:1px dashed #e2e8f0;">
+  <div style="padding:10px 14px;border-top:1px dashed #e2e5eb;">
     <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#64748b;">Receipt No.</span>
+      <span style="color:#646f85;">Receipt No.</span>
       <span style="font-weight:700;color:#1e293b;">${escapePrintHtml(receiptNo)}</span>
     </div>
     ${customerName ? `<div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#64748b;">Customer</span>
+      <span style="color:#646f85;">Customer</span>
       <span style="color:#1e293b;font-weight:500;">${escapePrintHtml(customerName)}</span>
     </div>` : ''}
     <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#64748b;">Date</span>
+      <span style="color:#646f85;">Date</span>
       <span style="color:#1e293b;">${dateStr}</span>
     </div>
     <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#64748b;">Time</span>
+      <span style="color:#646f85;">Time</span>
       <span style="color:#1e293b;">${timeStr}</span>
     </div>
     <div style="display:flex;justify-content:space-between;font-size:11px;">
-      <span style="color:#64748b;">Payment</span>
+      <span style="color:#646f85;">Payment</span>
       <span style="color:#1e293b;font-weight:500;">${escapePrintHtml(paymentLabels[paymentMethod])}</span>
     </div>
   </div>
 
   <!-- Items -->
-  <div style="padding:10px 14px;border-top:1px dashed #e2e8f0;">
-    <div style="display:flex;font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;padding-bottom:6px;border-bottom:1px solid #e2e8f0;margin-bottom:8px;">
+  <div style="padding:10px 14px;border-top:1px dashed #e2e5eb;">
+    <div style="display:flex;font-size:10px;font-weight:700;color:#96a0b2;text-transform:uppercase;letter-spacing:0.05em;padding-bottom:6px;border-bottom:1px solid #e2e5eb;margin-bottom:8px;">
       <div style="flex:1;">Item</div>
       <div style="width:36px;text-align:center;">Qty</div>
       <div style="width:76px;text-align:right;">Amount</div>
@@ -184,14 +184,14 @@ export default function ReceiptModal({
   </div>
 
   <!-- Totals -->
-  <div style="background:#f8fafc;padding:10px 14px;border-top:1px dashed #e2e8f0;">
-    <div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-bottom:5px;">
+  <div style="background:#f7f8fa;padding:10px 14px;border-top:1px dashed #e2e5eb;">
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:#646f85;margin-bottom:5px;">
       <span>Subtotal</span>
       <span>${settings.currencySymbol}${subtotal.toFixed(2)}</span>
     </div>
     ${taxHtml}
     ${discountHtml}
-    <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid #cbd5e1;margin-top:3px;">
+    <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid #cdd3dc;margin-top:3px;">
       <span style="font-weight:800;font-size:13px;color:#1e293b;">TOTAL</span>
       <span style="font-weight:800;font-size:15px;color:${totalColor};">${settings.currencySymbol}${grandTotal.toFixed(2)}</span>
     </div>

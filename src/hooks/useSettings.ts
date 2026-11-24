@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeEmail, sanitizeMultiline, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 export interface StoreSettings {
   storeName: string; storeAddress: string; storePhone: string; storeEmail: string;
@@ -16,8 +17,8 @@ export interface StoreSettings {
 }
 
 const DEFAULT_SETTINGS: StoreSettings = {
-  storeName: 'Bizzy App Business Management System Store', storeAddress: '123 Market Street, Downtown, NY 10001',
-  storePhone: '+1 (555) 234-5678', storeEmail: 'store@bizzyapp.com', storeSenderId: '',
+  storeName: 'GeoStella Business Management System Store', storeAddress: '123 Market Street, Downtown, NY 10001',
+  storePhone: '+1 (555) 234-5678', storeEmail: 'store@movidatech.com', storeSenderId: '',
   invoiceSmsTemplate: '', paymentSmsTemplate: '', storeLogo: '',
   currency: 'GHS', currencySymbol: '₵', taxRate: 10, taxLabel: 'VAT', taxEnabled: true,
   receiptFooter: 'Thank you for shopping with us! Returns accepted within 7 days with receipt.',
@@ -131,7 +132,7 @@ export function useSettings() {
   const saveSettingsRow = useCallback(async (next: StoreSettings) => {
     const row = toSettingsRow(next);
     const payload = { business_id: activeBusinessId, settings_key: 'default', ...row };
-    const result = await supabase
+    const result = await api
       .from('store_settings')
       .upsert(payload, { onConflict: 'business_id,settings_key' });
     if (!result.error) return result;
@@ -146,7 +147,7 @@ export function useSettings() {
       return result;
     }
 
-    const firstFallback = await supabase
+    const firstFallback = await api
       .from('store_settings')
       .upsert({
         business_id: activeBusinessId,
@@ -162,7 +163,7 @@ export function useSettings() {
       if (!activeBusinessId) return;
       const cached = await loadLocalCollection<StoreSettings>('store_settings');
       if (cached[0]) setSettings(cached[0]);
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from('store_settings')
         .select('*')
         .eq('business_id', activeBusinessId)
@@ -180,24 +181,15 @@ export function useSettings() {
         });
         setSettings(next);
         saveLocalCollection('store_settings', [next]);
-        if (shouldUseBusinessName || shouldUseBusinessAddress) {
-          const { error: hydrateError } = await supabase
-            .from('store_settings')
-            .update({ store_name: next.storeName, store_address: next.storeAddress })
-            .eq('business_id', activeBusinessId)
-            .eq('settings_key', 'default');
-          if (hydrateError) console.error(hydrateError);
-        }
       }
       else if (error) {
         console.error(error);
+        reportAppError('Settings could not be loaded', error);
       }
       else {
         const next = businessDefaults();
         setSettings(next);
         saveLocalCollection('store_settings', [next]);
-        const { error: insertError } = await saveSettingsRow(next);
-        if (insertError) console.error(insertError);
       }
     })();
   }, [activeBusinessId, businessDefaults, saveSettingsRow]);
@@ -218,7 +210,7 @@ export function useSettings() {
       'storeName' in updates || 'storeAddress' in updates || 'storePhone' in updates ||
       'storeEmail' in updates || 'storeLogo' in updates;
     if (shouldSyncBusiness && next.storeName) {
-      const { error: businessError } = await supabase
+      const { error: businessError } = await api
         .from('businesses')
         .update({
           business_name: next.storeName,
@@ -230,6 +222,7 @@ export function useSettings() {
         .eq('id', activeBusinessId);
       if (businessError) {
         console.error(businessError);
+        reportAppError('Business details could not be synchronized', businessError, { level: 'warning' });
       } else {
         await refreshBusinesses();
       }

@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { api } from './api';
 import type { EntitySyncHandler } from './syncEngine';
 import type { BankDepositRecord, BankRecord, Customer, ExpenseRecord, InventoryItem, InvoiceRecord, SaleLineItem } from '@/types/erp';
 import type { StoreSettings } from '@/hooks/useSettings';
@@ -196,137 +196,137 @@ export const offlineSyncHandlers: Record<string, EntitySyncHandler> = {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync inventory without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('inventory').delete().eq('business_id', businessId).eq('product_code', operation.recordId));
+      await throwIfError(await api.from('inventory').delete().eq('business_id', businessId).eq('product_code', operation.recordId));
       return;
     }
     const payload = operation.payload as InventoryItem;
-    const existing = await supabase.from('inventory').select('product_code').eq('business_id', businessId).eq('product_code', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('inventory').update(itemRow(payload, businessId)).eq('business_id', businessId).eq('product_code', operation.recordId));
-    else await throwIfError(await supabase.from('inventory').insert(itemRow(payload, businessId)));
+    const existing = await api.from('inventory').select('product_code').eq('business_id', businessId).eq('product_code', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('inventory').update(itemRow(payload, businessId)).eq('business_id', businessId).eq('product_code', operation.recordId));
+    else await throwIfError(await api.from('inventory').insert(itemRow(payload, businessId)));
   },
   inventory_categories: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync inventory categories without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('inventory_categories').delete().eq('business_id', businessId).eq('name', operation.recordId));
+      await throwIfError(await api.from('inventory_categories').delete().eq('business_id', businessId).eq('name', operation.recordId));
       return;
     }
     const payload = operation.payload as { name?: string; original?: string };
     if (operation.operation === 'update' && payload.original) {
-      await throwIfError(await supabase.from('inventory_categories').update({ name: payload.name }).eq('business_id', businessId).eq('name', payload.original));
+      await throwIfError(await api.from('inventory_categories').update({ name: payload.name }).eq('business_id', businessId).eq('name', payload.original));
     } else {
-      await throwIfError(await supabase.from('inventory_categories').insert({ business_id: businessId, name: payload.name ?? operation.recordId }));
+      await throwIfError(await api.from('inventory_categories').insert({ business_id: businessId, name: payload.name ?? operation.recordId }));
     }
   },
   customers: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync customers without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('customers').delete().eq('business_id', businessId).eq('id', operation.recordId));
+      await throwIfError(await api.from('customers').delete().eq('business_id', businessId).eq('id', operation.recordId));
       return;
     }
     const payload = operation.payload as Customer;
-    const existing = await supabase.from('customers').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('customers').update(customerRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
-    else await throwIfError(await supabase.from('customers').insert({ id: operation.recordId, ...customerRow(payload, businessId) }));
+    const existing = await api.from('customers').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('customers').update(customerRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
+    else await throwIfError(await api.from('customers').insert({ id: operation.recordId, ...customerRow(payload, businessId) }));
   },
   expenses: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync expenses without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('expenses').delete().eq('business_id', businessId).eq('id', operation.recordId));
+      await throwIfError(await api.from('expenses').delete().eq('business_id', businessId).eq('id', operation.recordId));
       return;
     }
     const payload = operation.payload as ExpenseRecord;
-    const existing = await supabase.from('expenses').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('expenses').update(expenseRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
-    else await throwIfError(await supabase.from('expenses').insert({ id: operation.recordId, ...expenseRow(payload, businessId) }));
+    const existing = await api.from('expenses').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('expenses').update(expenseRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
+    else await throwIfError(await api.from('expenses').insert({ id: operation.recordId, ...expenseRow(payload, businessId) }));
   },
   banks: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync banks without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('banks').delete().eq('business_id', businessId).eq('id', operation.recordId));
+      await throwIfError(await api.from('banks').delete().eq('business_id', businessId).eq('id', operation.recordId));
       return;
     }
     const payload = operation.payload as BankRecord;
-    const existing = await supabase.from('banks').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('banks').update(bankRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
-    else await throwIfError(await supabase.from('banks').insert({ id: operation.recordId, ...bankRow(payload, businessId) }));
+    const existing = await api.from('banks').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('banks').update(bankRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
+    else await throwIfError(await api.from('banks').insert({ id: operation.recordId, ...bankRow(payload, businessId) }));
   },
   bank_deposits: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync bank deposits without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('bank_deposits').delete().eq('business_id', businessId).eq('id', operation.recordId));
+      await throwIfError(await api.from('bank_deposits').delete().eq('business_id', businessId).eq('id', operation.recordId));
       return;
     }
     const payload = operation.payload as BankDepositRecord;
-    const existing = await supabase.from('bank_deposits').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('bank_deposits').update(depositRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
-    else await throwIfError(await supabase.from('bank_deposits').insert({ id: operation.recordId, ...depositRow(payload, businessId) }));
+    const existing = await api.from('bank_deposits').select('id').eq('business_id', businessId).eq('id', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('bank_deposits').update(depositRow(payload, businessId)).eq('business_id', businessId).eq('id', operation.recordId));
+    else await throwIfError(await api.from('bank_deposits').insert({ id: operation.recordId, ...depositRow(payload, businessId) }));
   },
   suppliers: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync suppliers without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('suppliers').delete().eq('business_id', businessId).eq('supplier_code', operation.recordId));
+      await throwIfError(await api.from('suppliers').delete().eq('business_id', businessId).eq('supplier_code', operation.recordId));
       return;
     }
     const payload = operation.payload as Supplier;
-    const existing = await supabase.from('suppliers').select('supplier_code').eq('business_id', businessId).eq('supplier_code', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('suppliers').update(supplierRow(payload, businessId)).eq('business_id', businessId).eq('supplier_code', operation.recordId));
-    else await throwIfError(await supabase.from('suppliers').insert(supplierRow(payload, businessId)));
+    const existing = await api.from('suppliers').select('supplier_code').eq('business_id', businessId).eq('supplier_code', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('suppliers').update(supplierRow(payload, businessId)).eq('business_id', businessId).eq('supplier_code', operation.recordId));
+    else await throwIfError(await api.from('suppliers').insert(supplierRow(payload, businessId)));
   },
   purchases: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync purchases without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('purchases').delete().eq('business_id', businessId).eq('purchase_number', operation.recordId));
+      await throwIfError(await api.from('purchases').delete().eq('business_id', businessId).eq('purchase_number', operation.recordId));
       return;
     }
     const payload = operation.payload as PurchaseOrder;
-    const existing = await supabase.from('purchases').select('purchase_number').eq('business_id', businessId).eq('purchase_number', operation.recordId).maybeSingle();
-    if (existing.data) await throwIfError(await supabase.from('purchases').update(purchaseRow(payload, businessId)).eq('business_id', businessId).eq('purchase_number', operation.recordId));
-    else await throwIfError(await supabase.from('purchases').insert(purchaseRow(payload, businessId)));
+    const existing = await api.from('purchases').select('purchase_number').eq('business_id', businessId).eq('purchase_number', operation.recordId).maybeSingle();
+    if (existing.data) await throwIfError(await api.from('purchases').update(purchaseRow(payload, businessId)).eq('business_id', businessId).eq('purchase_number', operation.recordId));
+    else await throwIfError(await api.from('purchases').insert(purchaseRow(payload, businessId)));
   },
   sales: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync sales without a business scope.');
     if (operation.operation === 'delete') {
-      await throwIfError(await supabase.from('sales').delete().eq('business_id', businessId).eq('invoice_number', operation.recordId));
+      await throwIfError(await api.from('sales').delete().eq('business_id', businessId).eq('invoice_number', operation.recordId));
       return;
     }
     const payload = operation.payload as InvoiceRecord;
-    const existing = await supabase.from('sales').select('id').eq('business_id', businessId).eq('invoice_number', operation.recordId).maybeSingle();
+    const existing = await api.from('sales').select('id').eq('business_id', businessId).eq('invoice_number', operation.recordId).maybeSingle();
     if (existing.data) {
-      await throwIfError(await supabase.from('sales').update(saleRow(payload, businessId)).eq('business_id', businessId).eq('invoice_number', operation.recordId));
+      await throwIfError(await api.from('sales').update(saleRow(payload, businessId)).eq('business_id', businessId).eq('invoice_number', operation.recordId));
       return;
     }
 
-    const saleResult = await supabase.from('sales').insert(saleRow(payload, businessId)).select('id').single();
+    const saleResult = await api.from('sales').insert(saleRow(payload, businessId)).select('id').single();
     throwIfError(saleResult);
     if (!saleResult.data) return;
     if (payload.items.length) {
-      await throwIfError(await supabase.from('sale_items').insert(saleItemRows(saleResult.data.id, payload.items, businessId)));
+      await throwIfError(await api.from('sale_items').insert(saleItemRows(saleResult.data.id, payload.items, businessId)));
     }
     if (payload.receiptNo) {
-      await throwIfError(await supabase.from('receipts').insert(receiptRow(saleResult.data.id, payload, businessId)));
+      await throwIfError(await api.from('receipts').insert(receiptRow(saleResult.data.id, payload, businessId)));
     }
   },
   credit_payments: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync credit payments without a business scope.');
-    await throwIfError(await supabase.from('credit_payments').insert({ ...(operation.payload as Record<string, unknown>), business_id: businessId }));
+    await throwIfError(await api.from('credit_payments').insert({ ...(operation.payload as Record<string, unknown>), business_id: businessId }));
   },
   store_settings: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync store settings without a business scope.');
-    await throwIfError(await supabase.from('store_settings').upsert(settingsRow(operation.payload as StoreSettings, businessId), { onConflict: 'business_id,settings_key' }));
+    await throwIfError(await api.from('store_settings').upsert(settingsRow(operation.payload as StoreSettings, businessId), { onConflict: 'business_id,settings_key' }));
   },
   user_logs: async (operation) => {
     const businessId = operationBusinessId(operation.entity);
     if (!businessId) throw new Error('Cannot sync activity logs without a business scope.');
-    await throwIfError(await supabase.from('user_logs').insert({ ...(operation.payload as Record<string, unknown>), business_id: businessId }));
+    await throwIfError(await api.from('user_logs').insert({ ...(operation.payload as Record<string, unknown>), business_id: businessId }));
   },
 };

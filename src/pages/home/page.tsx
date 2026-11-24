@@ -21,7 +21,8 @@ const KPI_CONFIG = [
 ] as const;
 
 function fmt(val: number) {
-  return `₵${val.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const abs = Math.abs(val).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return val < 0 ? `−₵${abs}` : `₵${abs}`;
 }
 
 function calcCreditOutstanding(invoices: ReturnType<typeof useSalesLog>['invoices']) {
@@ -52,37 +53,58 @@ export default function DashboardPage() {
   const recentInvoices = scopedInvoices.slice(0, 6);
   const recentItems = inventoryItems.slice(0, 4);
 
+  const hasCredit = kpi.creditOutstanding > 0;
+
   return (
     <AppLayout>
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {KPI_CONFIG.map(({ key, label, icon, color }) => (
-          <KpiCard
-            key={key}
-            label={label}
-            value={fmt(kpi[key])}
-            icon={icon}
-            color={color}
-          />
-        ))}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {KPI_CONFIG.map(({ key, label, icon, color }) => {
+          const negative = key === 'netProfit' && kpi[key] < 0;
+          return (
+            <KpiCard
+              key={key}
+              label={label}
+              value={fmt(kpi[key])}
+              icon={icon}
+              color={color}
+              tone={negative ? 'negative' : undefined}
+              hint={negative ? 'Expenses exceed margin' : undefined}
+            />
+          );
+        })}
       </div>
 
       {/* Stock Value + Credit Outstanding banners */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-        <div className="bg-indigo-600 text-white rounded-xl px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <i className="ri-archive-stack-line text-lg"></i>
-            <span className="text-sm font-semibold">Total Stock Value</span>
+        <Link
+          to="/inventory"
+          className="group bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3.5 flex items-center justify-between gap-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
+              <i className="ri-archive-stack-line text-lg"></i>
+            </span>
+            <span className="text-sm font-semibold truncate">Total Stock Value</span>
           </div>
-          <span className="text-xl font-bold font-mono">{fmt(kpi.totalStockValue)}</span>
-        </div>
-        <div className={`${kpi.creditOutstanding > 0 ? 'bg-amber-500' : 'bg-slate-400'} text-white rounded-xl px-6 py-3 flex items-center justify-between`}>
-          <div className="flex items-center gap-2">
-            <i className="ri-hand-coin-line text-lg"></i>
-            <span className="text-sm font-semibold">Credit Outstanding</span>
+          <span className="text-xl font-bold font-mono whitespace-nowrap">{fmt(kpi.totalStockValue)}</span>
+        </Link>
+        <Link
+          to="/credit"
+          className={`group rounded-xl px-6 py-3.5 flex items-center justify-between gap-4 transition-colors ${
+            hasCredit
+              ? 'bg-amber-400 hover:bg-amber-500 text-amber-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.3)]'
+              : 'bg-slate-500 hover:bg-slate-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${hasCredit ? 'bg-amber-950/10' : 'bg-white/15'}`}>
+              <i className="ri-hand-coin-line text-lg"></i>
+            </span>
+            <span className="text-sm font-semibold truncate">Credit Outstanding</span>
           </div>
-          <span className="text-xl font-bold font-mono">{fmt(kpi.creditOutstanding)}</span>
-        </div>
+          <span className="text-xl font-bold font-mono whitespace-nowrap">{fmt(kpi.creditOutstanding)}</span>
+        </Link>
       </div>
 
       {/* Chart + Stock Alerts */}
@@ -101,39 +123,42 @@ export default function DashboardPage() {
       </div>
 
       {/* Recently Added Items */}
-      <div className="bg-white rounded-xl p-6">
+      <div className="bg-white rounded-xl border border-slate-200 p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-slate-800 font-bold text-base">Recently Added Items</h3>
           <Link
             to="/inventory"
-            className="relative z-10 inline-flex min-h-10 items-center rounded-lg px-3 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 hover:underline whitespace-nowrap"
+            className="text-indigo-600 text-xs font-semibold hover:text-indigo-700 hover:underline whitespace-nowrap rounded-md px-1.5 py-1"
           >
             View Inventory
           </Link>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {recentItems.map((item) => (
-            <div
-              key={item.itemId}
-              className="flex items-center gap-3 p-3 border border-slate-100 rounded-lg hover:border-indigo-200 hover:bg-indigo-50/30 transition-all cursor-pointer"
-            >
-              <div className="w-12 h-12 flex-shrink-0 rounded-lg bg-slate-100 flex items-center justify-center">
-                {item.image ? (
-                  <img src={item.image} alt={item.productName} className="w-full h-full object-cover rounded-lg" />
-                ) : (
-                  <i className="ri-box-3-line text-xl text-slate-400"></i>
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-slate-800 text-sm font-semibold truncate">{item.productName}</p>
-                <p className="text-slate-400 text-xs">{item.category}</p>
-                <p className="text-indigo-600 text-sm font-bold font-mono mt-0.5">
-                  ₵{item.sellingPrice.toFixed(2)}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+        {recentItems.length === 0 ? (
+          <p className="text-slate-500 text-sm py-6 text-center">No products yet. Add your first item from Inventory.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {recentItems.map((item) => (
+              <Link
+                to="/inventory"
+                key={item.itemId}
+                className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors min-w-0"
+              >
+                <div className="w-12 h-12 flex-shrink-0 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center">
+                  {item.image ? (
+                    <img src={item.image} alt={item.productName} className="w-full h-full object-cover" />
+                  ) : (
+                    <i className="ri-box-3-line text-xl text-slate-400"></i>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-slate-800 text-sm font-semibold truncate">{item.productName}</p>
+                  <p className="text-slate-500 text-xs truncate">{item.category}</p>
+                  <p className="text-indigo-600 text-sm font-bold font-mono mt-0.5">{fmt(item.sellingPrice)}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </AppLayout>
   );

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import type { Customer, CustomerType, CustomerStatus } from '@/types/erp';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeText, sanitizeEmail, sanitizeMultiline, sanitizeUrl } from '@/lib/sanitize';
 import { createLocalId, loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 type Row = {
   id: string;
@@ -89,9 +90,9 @@ export function useCustomers() {
       }
       const cached = await loadLocalCollection<Customer>('customers');
       if (cached.length) setCustomers(cached);
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from('customers').select('*').eq('business_id', activeBusinessId).order('full_name');
-      if (error) { console.error(error); setLoading(false); return; }
+      if (error) { console.error(error); reportAppError('Customers could not be loaded', error); setLoading(false); return; }
       const nextCustomers = data ? data.map(toCustomer) : [];
       setCustomers(nextCustomers);
       saveLocalCollection('customers', nextCustomers);
@@ -100,12 +101,12 @@ export function useCustomers() {
 
     fetchCustomers();
 
-    const channel = supabase
+    const channel = api
       .channel('customers-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'customers', filter: `business_id=eq.${activeBusinessId}` }, fetchCustomers)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId]);
 
   const addCustomer = async (data: Omit<Customer, 'customerId' | 'totalPurchases' | 'lastOrderDate'>) => {
@@ -118,7 +119,7 @@ export function useCustomers() {
     };
     setCustomers((prev) => [...prev, newCustomer]);
     saveLocalCollection('customers', [...customers, newCustomer]);
-    const { data: inserted, error } = await supabase
+    const { data: inserted, error } = await api
       .from('customers')
       .insert({ id: newCustomer.customerId, business_id: activeBusinessId, ...toRow(newCustomer) })
       .select('*')
@@ -144,7 +145,7 @@ export function useCustomers() {
     saveLocalCollection('customers', nextCustomers);
     const updated = customers.find((c) => c.customerId === customerId);
     if (!updated) return;
-    const { error } = await supabase.from('customers')
+    const { error } = await api.from('customers')
       .update(toRow({ ...updated, ...cleanData })).eq('business_id', activeBusinessId).eq('id', customerId);
     if (error) {
       console.error(error);
@@ -156,7 +157,7 @@ export function useCustomers() {
     const nextCustomers = customers.filter((c) => c.customerId !== customerId);
     setCustomers(nextCustomers);
     saveLocalCollection('customers', nextCustomers);
-    const { error } = await supabase.from('customers').delete().eq('business_id', activeBusinessId).eq('id', customerId);
+    const { error } = await api.from('customers').delete().eq('business_id', activeBusinessId).eq('id', customerId);
     if (error) {
       console.error(error);
       queueLocalMutation('customers', customerId, 'delete', { customerId });
@@ -179,7 +180,7 @@ export function useCustomers() {
     );
     setCustomers(nextCustomers);
     saveLocalCollection('customers', nextCustomers);
-    await supabase.from('credit_payments').insert({
+    await api.from('credit_payments').insert({
       business_id: activeBusinessId,
       customer_id: customerId,
       sale_id: saleId ?? null,
@@ -187,7 +188,7 @@ export function useCustomers() {
       payment_method: paymentMethod,
       notes: sanitizeMultiline(notes),
     }).then(({ error: e }) => { if (e) console.error(e); });
-    const { error } = await supabase.from('customers')
+    const { error } = await api.from('customers')
       .update({ outstanding_balance: newBalance }).eq('business_id', activeBusinessId).eq('id', customerId);
     if (error) {
       console.error(error);

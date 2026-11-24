@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
+import { ROLE_LABELS, useAuth, type UserRole } from '@/hooks/useAuth';
 import { useBusiness, type BusinessRecord } from '@/contexts/BusinessContext';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeText } from '@/lib/sanitize';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
+import { reportAppError } from '@/lib/appErrors';
+import { useNotifications } from '@/hooks/useNotifications';
+import NotificationsDropdown from '@/components/feature/NotificationsDropdown';
+import { BrandMark } from '@/components/feature/AuthShell';
 
 interface BusinessStats {
   revenue: number;
@@ -54,6 +58,7 @@ export default function BusinessSelectPage() {
     archiveBusiness,
   } = useBusiness();
   const { showFeedback } = useFeedbackModal();
+  const { notifications, dismiss, dismissCategory, markRead, unreadCount, criticalCount } = useNotifications();
 
   const [query, setQuery] = useState('');
   const [menuBusinessId, setMenuBusinessId] = useState<string | null>(null);
@@ -64,7 +69,11 @@ export default function BusinessSelectPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [statsByBusiness, setStatsByBusiness] = useState<Record<string, BusinessStats>>({});
+  const [roleByBusiness, setRoleByBusiness] = useState<Record<string, UserRole>>({});
+  const [isDark, setIsDark] = useState(() => localStorage.getItem('bizzyapp:business-select-theme') === 'dark');
+  const [showNotifications, setShowNotifications] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const notificationRef = useRef<HTMLDivElement | null>(null);
 
   const isOwner = currentUser?.role === 'owner';
   const canManageBusiness = currentUser?.role === 'owner';
@@ -81,9 +90,17 @@ export default function BusinessSelectPage() {
       const next = Object.fromEntries(ids.map((id) => [id, { ...EMPTY_STATS }])) as Record<string, BusinessStats>;
 
       const [salesRes, membersRes] = await Promise.all([
-        supabase.from('sales').select('business_id,total_amount,status,created_at,sale_time').in('business_id', ids),
-        supabase.from('business_users').select('business_id').in('business_id', ids),
+        api.from('sales').select('business_id,total_amount,status,created_at,sale_time').in('business_id', ids),
+        api.from('business_users').select('business_id').in('business_id', ids),
       ]);
+
+      if (salesRes.error || membersRes.error) {
+        reportAppError(
+          'Some business summary figures could not be loaded',
+          salesRes.error ?? membersRes.error,
+          { level: 'warning' },
+        );
+      }
 
       if (!salesRes.error) {
         for (const row of salesRes.data ?? []) {
@@ -112,6 +129,33 @@ export default function BusinessSelectPage() {
   }, [businesses]);
 
   useEffect(() => {
+    if (!currentUser) { setRoleByBusiness({}); return; }
+    const ids = businesses.map((business) => business.id);
+    if (!ids.length) { setRoleByBusiness({}); return; }
+    if (currentUser.businessAccess === 'all') {
+      setRoleByBusiness(Object.fromEntries(ids.map((id) => [id, 'owner'])));
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { data, error: membershipError } = await api
+        .from('business_users')
+        .select('business_id, role')
+        .eq('user_id', currentUser.id)
+        .in('business_id', ids);
+      if (!cancelled && membershipError) {
+        reportAppError('Business roles could not be loaded', membershipError);
+      }
+      if (!cancelled && !membershipError) {
+        setRoleByBusiness(Object.fromEntries(
+          (data ?? []).map((membership) => [membership.business_id, membership.role as UserRole]),
+        ));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [businesses, currentUser]);
+
+  useEffect(() => {
     if (!menuBusinessId) return;
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return;
@@ -124,6 +168,27 @@ export default function BusinessSelectPage() {
       document.removeEventListener('touchstart', handlePointerDown);
     };
   }, [menuBusinessId]);
+
+  useEffect(() => {
+    if (!showNotifications) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (!notificationRef.current?.contains(event.target as Node)) setShowNotifications(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [showNotifications]);
+
+  const toggleTheme = () => {
+    setIsDark((current) => {
+      const next = !current;
+      localStorage.setItem('bizzyapp:business-select-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  };
 
   const filteredBusinesses = businesses.filter((b) => {
     const needle = query.toLowerCase().trim();
@@ -198,23 +263,53 @@ export default function BusinessSelectPage() {
   if (!sessionLoading && !currentUser) return <Navigate to="/login" replace />;
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5]">
+    <div className={`business-select-page min-h-screen bg-[rgb(var(--page-bg))] ${isDark ? 'business-select-dark' : ''}`}>
       {/* Header */}
-      <header className="h-16 bg-white border-b border-slate-100 flex items-center justify-between px-6">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
-            <i className="ri-building-4-line text-base"></i>
-          </div>
-          <span className="text-slate-950 text-[17px] font-bold tracking-tight">Bizzy App Business Management System</span>
+      <header className="sticky top-0 z-20 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-8">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BrandMark className="w-8 h-8 flex-shrink-0" />
+          <span className="text-slate-950 font-display text-[16px] font-bold truncate">GeoStella</span>
+          <span className="hidden md:inline text-slate-400 text-[13px] truncate">Business Management System</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-50">
-            <i className="ri-moon-line text-base"></i>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Use light theme' : 'Use dark theme'}
+            title={isDark ? 'Use light theme' : 'Use dark theme'}
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+          >
+            <i className={`${isDark ? 'ri-sun-line' : 'ri-moon-line'} text-base`}></i>
           </button>
-          <button type="button" className="relative w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-50">
-            <i className="ri-notification-3-line text-base"></i>
-            <span className="absolute right-1.5 top-1.5 w-2 h-2 rounded-full bg-red-500 border-2 border-white"></span>
-          </button>
+          <div className="relative" ref={notificationRef}>
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={() => {
+                setShowNotifications((current) => {
+                  const next = !current;
+                  if (next) markRead();
+                  return next;
+                });
+              }}
+              className="relative w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            >
+              <i className="ri-notification-3-line text-base"></i>
+              {unreadCount > 0 && (
+                <span className={`absolute right-1 top-1 ring-2 ring-white min-w-[17px] h-[17px] px-1 flex items-center justify-center rounded-full text-[10px] font-bold text-white ${criticalCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            {showNotifications && (
+              <NotificationsDropdown
+                notifications={notifications}
+                onDismiss={dismiss}
+                onDismissCategory={dismissCategory}
+                onClose={() => setShowNotifications(false)}
+              />
+            )}
+          </div>
           <div className="h-6 w-px bg-slate-100 mx-1"></div>
           <div className="flex items-center gap-2">
             <div className={`w-8 h-8 rounded-full ${currentUser?.avatarColor ?? 'bg-slate-400'} text-white flex items-center justify-center text-xs font-bold overflow-hidden`}>
@@ -224,7 +319,7 @@ export default function BusinessSelectPage() {
             </div>
             <span className="hidden sm:block text-slate-800 text-sm font-semibold">{currentUser?.name ?? 'Owner'}</span>
           </div>
-          <button type="button" onClick={logout} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-50">
+          <button type="button" onClick={logout} aria-label="Sign out" title="Sign out" className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 cursor-pointer">
             <i className="ri-logout-box-r-line text-base"></i>
           </button>
         </div>
@@ -235,41 +330,41 @@ export default function BusinessSelectPage() {
 
           {/* Title */}
           <div className="mb-7">
-            <h1 className="text-slate-950 text-[22px] font-bold leading-tight">Your Businesses</h1>
-            <p className="text-slate-400 text-[13px] mt-0.5">Select a business to manage, or create a new one.</p>
+            <h1 className="text-slate-950 font-display text-[26px] font-bold leading-tight">Your businesses</h1>
+            <p className="text-slate-500 text-sm mt-1">Select a business to manage, or create a new one.</p>
           </div>
 
           {/* KPI cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {kpiCards.map((card) => (
-              <div key={card.label} className="bg-white border border-slate-200 rounded-xl px-4 py-4 flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-xl ${card.cls} flex items-center justify-center shrink-0`}>
-                  <i className={`${card.icon} text-lg`}></i>
+              <div key={card.label} className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-slate-500 text-[12.5px] font-medium truncate">{card.label}</p>
+                  <span className={`w-7 h-7 rounded-lg ${card.cls} flex items-center justify-center shrink-0`}>
+                    <i className={`${card.icon} text-[15px]`}></i>
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-slate-950 font-bold text-xl leading-tight">{card.value}</p>
-                  <p className="text-slate-400 text-xs leading-tight truncate">{card.label}</p>
-                </div>
+                <p className="text-slate-950 font-display font-bold font-mono text-[22px] leading-none">{card.value}</p>
               </div>
             ))}
           </div>
 
           {/* Toolbar */}
           <div className="flex items-center justify-between gap-4 mb-5">
-            <div className="relative w-52">
+            <div className="relative w-full max-w-xs">
               <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search businesses..."
-                className="w-full h-9 border border-slate-200 rounded-lg pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 bg-white"
+                className="w-full h-10 border border-slate-200 rounded-lg pl-9 pr-3 text-sm text-slate-700 outline-none bg-white shadow-xs"
               />
             </div>
             {isOwner && (
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 h-9 rounded-lg text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 h-10 rounded-lg text-sm font-semibold whitespace-nowrap cursor-pointer"
               >
                 <i className="ri-add-line text-base"></i>
                 Add Business
@@ -322,19 +417,26 @@ export default function BusinessSelectPage() {
                 const canOpenBusiness = business.status === 'active';
                 const stats = statsByBusiness[business.id] ?? EMPTY_STATS;
                 return (
-                  <button
+                  <div
                     key={business.id}
-                    type="button"
                     onClick={() => handleSelect(business)}
-                    disabled={!canOpenBusiness}
-                    className={`relative bg-white border rounded-2xl p-5 text-left transition-all flex flex-col ${
+                    onKeyDown={(event) => {
+                      if (canOpenBusiness && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        handleSelect(business);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={canOpenBusiness ? 0 : -1}
+                    aria-disabled={!canOpenBusiness}
+                    className={`relative bg-white border rounded-2xl p-5 text-left transition-[border-color,box-shadow] duration-150 shadow-xs flex flex-col ${
                       isActive
                         ? 'border-indigo-400 ring-1 ring-indigo-400 bg-indigo-50/20'
                         : isPending
                           ? 'border-amber-200 bg-amber-50/30 cursor-not-allowed'
                           : isInactive
                             ? 'border-slate-200 bg-slate-50/80 cursor-not-allowed opacity-90'
-                          : 'border-slate-200 hover:border-slate-300 hover:shadow-md'
+                          : 'border-slate-200 hover:border-indigo-200 hover:shadow-lg cursor-pointer'
                     }`}
                   >
                     {isActive && (
@@ -428,7 +530,14 @@ export default function BusinessSelectPage() {
                     </div>
 
                     {/* Name + address */}
-                    <h2 className="text-slate-900 text-[15px] font-bold leading-snug">{business.businessName}</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-slate-900 text-[15px] font-bold leading-snug">{business.businessName}</h2>
+                      {roleByBusiness[business.id] && (
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ROLE_LABELS[roleByBusiness[business.id]].bg} ${ROLE_LABELS[roleByBusiness[business.id]].color}`}>
+                          {ROLE_LABELS[roleByBusiness[business.id]].label}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[13px] text-teal-600 mt-1 line-clamp-2 leading-5 min-h-[38px]">{business.address}</p>
 
                     {/* Footer */}
@@ -439,7 +548,7 @@ export default function BusinessSelectPage() {
                       </span>
                       <i className={`${isPending ? 'ri-lock-line text-amber-400' : isInactive ? 'ri-lock-line text-slate-400' : 'ri-arrow-right-line text-slate-300'} text-sm`}></i>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
 

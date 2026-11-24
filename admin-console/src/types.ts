@@ -23,6 +23,7 @@ export type ProfileRow = {
   phone: string | null;
   address: string | null;
   status: 'Active' | 'Inactive';
+  account_owner_id?: string | null;
   created_at: string;
 };
 

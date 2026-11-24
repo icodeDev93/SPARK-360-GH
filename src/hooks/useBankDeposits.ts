@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import type { BankDepositRecord } from '@/types/erp';
 import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import { createLocalId, loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 type Row = {
   id: string;
@@ -63,7 +64,7 @@ export function useBankDeposits() {
       }
       const cached = await loadLocalCollection<BankDepositRecord>('bank_deposits');
       if (cached.length) setDeposits(cached);
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from('bank_deposits')
         .select('*')
         .eq('business_id', activeBusinessId)
@@ -72,6 +73,7 @@ export function useBankDeposits() {
 
       if (error) {
         console.error(error);
+        reportAppError('Bank deposits could not be loaded', error);
         setLoading(false);
         return;
       }
@@ -84,12 +86,12 @@ export function useBankDeposits() {
 
     fetchDeposits();
 
-    const channel = supabase
+    const channel = api
       .channel('bank-deposits-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bank_deposits', filter: `business_id=eq.${activeBusinessId}` }, fetchDeposits)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId]);
 
   const addDeposit = async (data: Omit<BankDepositRecord, 'depositId' | 'createdBy' | 'createdAt'>) => {
@@ -104,7 +106,7 @@ export function useBankDeposits() {
     setDeposits(nextDeposits);
     saveLocalCollection('bank_deposits', nextDeposits);
 
-    const { data: inserted, error } = await supabase
+    const { data: inserted, error } = await api
       .from('bank_deposits')
       .insert({ id: temp.depositId, business_id: activeBusinessId, ...toRow(data) })
       .select('*')
@@ -134,7 +136,7 @@ export function useBankDeposits() {
     setDeposits(nextDeposits);
     saveLocalCollection('bank_deposits', nextDeposits);
 
-    const { data: updated, error } = await supabase
+    const { data: updated, error } = await api
       .from('bank_deposits')
       .update(toRow(data))
       .eq('business_id', activeBusinessId).eq('id', depositId)
@@ -163,7 +165,7 @@ export function useBankDeposits() {
     setDeposits(nextDeposits);
     saveLocalCollection('bank_deposits', nextDeposits);
 
-    const { error } = await supabase
+    const { error } = await api
       .from('bank_deposits')
       .delete()
       .eq('business_id', activeBusinessId).eq('id', depositId);

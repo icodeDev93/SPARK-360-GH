@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import type { AuthUser } from '@/hooks/useAuth';
 import { sanitizeText } from '@/lib/sanitize';
 import { ACTIVE_BUSINESS_KEY } from '@/lib/businessScope';
@@ -59,7 +59,7 @@ export async function writeLog(user: AuthUser, entry: LogEntry): Promise<void> {
     const current = await loadLocalCollection<typeof localLog>('user_logs');
     await saveLocalCollection('user_logs', [localLog, ...current].slice(0, 1000));
     if (!businessId) return;
-    const { error } = await supabase.from('user_logs').insert(localLog);
+    const { error } = await api.from('user_logs').insert(localLog);
     if (error && isNetworkError(error)) await queueLocalMutation('user_logs', localLog.id, 'create', localLog);
   } catch {
     // Logging failures never block the main action

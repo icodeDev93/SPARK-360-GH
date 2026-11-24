@@ -119,10 +119,10 @@ export default function CustomersTab({ filter, variant = 'full' }: Props) {
           <div className="flex flex-col items-center justify-center py-2">
             <div className="relative w-32 h-32 mb-4">
               <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="5" />
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e5eb" strokeWidth="5" />
                 {totalCustomers > 0 && (
                   <>
-                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#6366f1" strokeWidth="5"
+                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#3d6ef4" strokeWidth="5"
                       strokeDasharray={`${(returningCustomers / totalCustomers) * 100} ${100 - (returningCustomers / totalCustomers) * 100}`}
                       strokeDashoffset="0" className="transition-all duration-700" />
                     <circle cx="18" cy="18" r="15.9" fill="none" stroke="#10b981" strokeWidth="5"

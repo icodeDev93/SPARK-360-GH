@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Supplier, PurchaseOrder } from '@/mocks/suppliers';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeEmail, sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 const toDateValue = (value: string) => {
   if (!value || value === 'TBD') return null;
@@ -149,11 +150,11 @@ export function useSuppliers() {
       }
       if (cachedOrders.length) setOrders(cachedOrders);
       const [supRes, ordRes] = await Promise.all([
-        supabase.from('suppliers').select('*').eq('business_id', activeBusinessId).order('name'),
-        supabase.from('purchases').select('*').eq('business_id', activeBusinessId).order('purchase_date', { ascending: false }),
+        api.from('suppliers').select('*').eq('business_id', activeBusinessId).order('name'),
+        api.from('purchases').select('*').eq('business_id', activeBusinessId).order('purchase_date', { ascending: false }),
       ]);
-      if (supRes.error) console.error(supRes.error);
-      if (ordRes.error) console.error(ordRes.error);
+      if (supRes.error) { console.error(supRes.error); reportAppError('Suppliers could not be loaded', supRes.error); }
+      if (ordRes.error) { console.error(ordRes.error); reportAppError('Purchases could not be loaded', ordRes.error); }
       const nextOrders = !ordRes.error && ordRes.data
         ? ordRes.data.map((r) => toPurchaseOrder(r as PurchaseRow))
         : null;
@@ -174,13 +175,13 @@ export function useSuppliers() {
 
     fetchAll();
 
-    const channel = supabase
+    const channel = api
       .channel('suppliers-purchases-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers', filter: `business_id=eq.${activeBusinessId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases', filter: `business_id=eq.${activeBusinessId}` }, fetchAll)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId]);
 
   const addSupplier = async (data: Omit<Supplier, 'id' | 'totalOrders' | 'totalSpent'>) => {
@@ -190,7 +191,7 @@ export function useSuppliers() {
     const nextSuppliers = [newSup, ...suppliers];
     setSuppliers(nextSuppliers);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { data: inserted, error } = await supabase.from('suppliers').insert({
+    const { data: inserted, error } = await api.from('suppliers').insert({
       business_id: activeBusinessId, supplier_code: newSup.id, name: newSup.name, contact_name: newSup.contact, phone: newSup.phone,
       email: newSup.email, address: newSup.address, category: newSup.category,
       status: newSup.status, joined_date: toDateValue(newSup.joinedDate), notes: newSup.notes,
@@ -215,7 +216,7 @@ export function useSuppliers() {
     const nextSuppliers = suppliers.map((s) => s.id === id ? { ...s, ...cleanData } : s);
     setSuppliers(nextSuppliers);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { error } = await supabase.from('suppliers').update({
+    const { error } = await api.from('suppliers').update({
       name: cleanData.name, contact_name: cleanData.contact, phone: cleanData.phone, email: cleanData.email,
       address: cleanData.address, category: cleanData.category, status: cleanData.status,
       joined_date: cleanData.joinedDate ? toDateValue(cleanData.joinedDate) : undefined, notes: cleanData.notes,
@@ -230,7 +231,7 @@ export function useSuppliers() {
     const nextSuppliers = suppliers.filter((s) => s.id !== id);
     setSuppliers(nextSuppliers);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { error } = await supabase.from('suppliers').delete().eq('business_id', activeBusinessId).eq('supplier_code', id);
+    const { error } = await api.from('suppliers').delete().eq('business_id', activeBusinessId).eq('supplier_code', id);
     if (error) {
       console.error(error);
       queueLocalMutation('suppliers', id, 'delete', { id });
@@ -247,7 +248,7 @@ export function useSuppliers() {
     setSuppliers(nextSuppliers);
     saveLocalCollection('purchases', nextOrders);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { data: inserted, error } = await supabase.from('purchases').insert({
+    const { data: inserted, error } = await api.from('purchases').insert({
       business_id: activeBusinessId,
       purchase_number: newOrder.id,
       supplier_code: newOrder.supplierId,
@@ -278,7 +279,7 @@ export function useSuppliers() {
     setSuppliers(nextSuppliers);
     saveLocalCollection('purchases', nextOrders);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { error } = await supabase.from('purchases').delete().eq('business_id', activeBusinessId).eq('purchase_number', id);
+    const { error } = await api.from('purchases').delete().eq('business_id', activeBusinessId).eq('purchase_number', id);
     if (error) {
       console.error(error);
       queueLocalMutation('purchases', id, 'delete', { id });
@@ -292,7 +293,7 @@ export function useSuppliers() {
     setSuppliers(nextSuppliers);
     saveLocalCollection('purchases', nextOrders);
     saveLocalCollection('suppliers', nextSuppliers);
-    const { error } = await supabase.from('purchases')
+    const { error } = await api.from('purchases')
       .update({ status, payment_status: paymentStatus }).eq('business_id', activeBusinessId).eq('purchase_number', id);
     if (error) {
       console.error(error);

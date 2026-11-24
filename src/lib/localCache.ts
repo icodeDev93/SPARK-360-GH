@@ -5,6 +5,7 @@ import {
   upsertLocalRecord,
   type SyncOperationType,
 } from './offlineStore';
+import { reportAppError } from './appErrors';
 
 const COLLECTION_ID = '__collection__';
 const ACTIVE_BUSINESS_KEY = 'bizzyapp:active-business-id';
@@ -48,13 +49,18 @@ export async function loadLocalCollection<T>(entity: string): Promise<T[]> {
 }
 
 export async function saveLocalCollection<T>(entity: string, records: T[]) {
-  sessionStorage.setItem(storageKey(entity), JSON.stringify(records));
   try {
+    sessionStorage.setItem(storageKey(entity), JSON.stringify(records));
     if (isOfflineStoreAvailable()) {
       await upsertLocalRecord(scopedEntity(entity), COLLECTION_ID, records);
     }
   } catch (error) {
-    console.warn(`Unable to write desktop cache for ${entity}`, error);
+    console.warn(`Unable to write local cache for ${entity}`, error);
+    reportAppError(
+      'Local cache is unavailable',
+      error,
+      { fallback: 'Recent data could not be cached on this device.', level: 'warning' },
+    );
   }
 }
 
@@ -67,9 +73,12 @@ export async function queueLocalMutation<T>(
   try {
     if (isOfflineStoreAvailable()) {
       await enqueueSyncOperation(scopedEntity(entity), recordId, operation, payload);
+      return;
     }
+    reportAppError('Changes were not saved', 'The server rejected this change and web offline storage is unavailable. Refresh to restore the live data.', { level: 'warning' });
   } catch (error) {
     console.warn(`Unable to queue offline mutation for ${entity}`, error);
+    reportAppError('Changes could not be queued', error, { level: 'warning' });
   }
 }
 

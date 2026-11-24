@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { InventoryItem } from '@/types/erp';
 import { enrichInventoryItem } from '@/services/inventoryService';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeMultiline, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 type Row = {
   id?: string; business_id?: string | null; product_code: string; product_name: string;
@@ -107,11 +108,11 @@ export function useInventory() {
     }
 
     const [itemsRes, catsRes] = await Promise.all([
-      supabase.from('inventory').select('*').eq('business_id', activeBusinessId).order('product_name'),
-      supabase.from('inventory_categories').select('name').eq('business_id', activeBusinessId).order('name'),
+      api.from('inventory').select('*').eq('business_id', activeBusinessId).order('product_name'),
+      api.from('inventory_categories').select('name').eq('business_id', activeBusinessId).order('name'),
     ]);
-    if (itemsRes.error) console.error(itemsRes.error);
-    if (catsRes.error) console.error(catsRes.error);
+    if (itemsRes.error) { console.error(itemsRes.error); reportAppError('Inventory could not be loaded', itemsRes.error); }
+    if (catsRes.error) { console.error(catsRes.error); reportAppError('Inventory categories could not be loaded', catsRes.error); }
     if (!itemsRes.error && itemsRes.data) {
       const nextItems = itemsRes.data.map(toItem);
       setItems(nextItems);
@@ -128,13 +129,13 @@ export function useInventory() {
   useEffect(() => {
     fetchInventory();
 
-    const channel = supabase
+    const channel = api
       .channel('inventory-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory', filter: `business_id=eq.${activeBusinessId}` }, () => { fetchInventory(false); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_categories', filter: `business_id=eq.${activeBusinessId}` }, () => { fetchInventory(false); })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId, fetchInventory]);
 
   useEffect(() => {
@@ -182,8 +183,8 @@ export function useInventory() {
     setItems(optimisticItems);
     saveLocalCollection('inventory', optimisticItems);
     const request = existing
-      ? supabase.from('inventory').update(toRow(enriched, activeBusinessId)).eq('business_id', activeBusinessId).eq('product_code', enriched.itemId).select('*').single()
-      : supabase.from('inventory').insert(toRow(enriched, activeBusinessId)).select('*').single();
+      ? api.from('inventory').update(toRow(enriched, activeBusinessId)).eq('business_id', activeBusinessId).eq('product_code', enriched.itemId).select('*').single()
+      : api.from('inventory').insert(toRow(enriched, activeBusinessId)).select('*').single();
 
     const { data, error } = await request;
     if (error) {
@@ -204,7 +205,7 @@ export function useInventory() {
     const nextItems = items.filter((i) => i.itemId !== itemId);
     setItems(nextItems);
     saveLocalCollection('inventory', nextItems);
-    const { error } = await supabase.from('inventory').delete().eq('business_id', activeBusinessId).eq('product_code', itemId);
+    const { error } = await api.from('inventory').delete().eq('business_id', activeBusinessId).eq('product_code', itemId);
     if (error) {
       console.error(error);
       queueLocalMutation('inventory', itemId, 'delete', { itemId });
@@ -218,7 +219,7 @@ export function useInventory() {
     const nextCategories = [...categories, cleanName];
     setCategories(nextCategories);
     saveLocalCollection('inventory_categories', nextCategories);
-    const { error } = await supabase.from('inventory_categories').insert({ business_id: activeBusinessId, name: cleanName });
+    const { error } = await api.from('inventory_categories').insert({ business_id: activeBusinessId, name: cleanName });
     if (error) {
       console.error(error);
       queueLocalMutation('inventory_categories', cleanName, 'create', { name: cleanName });
@@ -238,9 +239,9 @@ export function useInventory() {
     setItems(nextItems);
     saveLocalCollection('inventory_categories', nextCategories);
     saveLocalCollection('inventory', nextItems);
-    await supabase.from('inventory_categories')
+    await api.from('inventory_categories')
       .update({ name: cleanNewName }).eq('business_id', activeBusinessId).eq('name', cleanOriginal);
-    const { error } = await supabase.from('inventory')
+    const { error } = await api.from('inventory')
       .update({ category_name: cleanNewName }).eq('business_id', activeBusinessId).eq('category_name', cleanOriginal);
     if (error) queueLocalMutation('inventory_categories', cleanOriginal, 'update', { original: cleanOriginal, name: cleanNewName });
   };
@@ -251,7 +252,7 @@ export function useInventory() {
     const nextCategories = categories.filter((c) => c !== cleanName);
     setCategories(nextCategories);
     saveLocalCollection('inventory_categories', nextCategories);
-    const { error } = await supabase.from('inventory_categories').delete().eq('business_id', activeBusinessId).eq('name', cleanName);
+    const { error } = await api.from('inventory_categories').delete().eq('business_id', activeBusinessId).eq('name', cleanName);
     if (error) {
       console.error(error);
       queueLocalMutation('inventory_categories', cleanName, 'delete', { name: cleanName });

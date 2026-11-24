@@ -248,15 +248,16 @@ export default function GlobalSearch() {
   return (
     <>
       {/* Trigger bar */}
-      <div
-        className="hidden lg:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-full px-4 py-2 w-72 mr-4 cursor-pointer hover:border-indigo-300 transition-all group"
+      <button
+        type="button"
+        className="hidden lg:flex items-center gap-2.5 bg-slate-100/70 hover:bg-white border border-transparent hover:border-slate-200 hover:shadow-xs rounded-lg pl-3 pr-1.5 h-10 w-72 xl:w-80 mr-2 cursor-pointer group text-left"
         onClick={() => setOpen(true)}
+        aria-label="Search (Ctrl+K)"
       >
-        <span className="w-4 h-4 flex items-center justify-center text-slate-400 group-hover:text-indigo-500 transition-colors">
-          <i className="ri-search-line text-sm"></i>
-        </span>
-        <span className="text-sm text-slate-400 flex-1 select-none">Search anything...</span>
-      </div>
+        <i className="ri-search-line text-[15px] text-slate-400 group-hover:text-slate-600"></i>
+        <span className="text-[13.5px] text-slate-500 flex-1 select-none">Search products, customers…</span>
+        <kbd className="hidden xl:inline-flex items-center h-6 px-1.5 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-500 shadow-xs font-sans">Ctrl K</kbd>
+      </button>
 
       {/* Spotlight overlay */}
       {open && (

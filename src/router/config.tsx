@@ -19,6 +19,7 @@ const UsersPage = lazy(() => import('@/pages/users/page'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 const LoginPage = lazy(() => import('@/pages/login/page'));
 const RegisterPage = lazy(() => import('@/pages/register/page'));
+const AcceptInvitePage = lazy(() => import('@/pages/accept-invite/page'));
 const LogsPage = lazy(() => import('@/pages/logs/page'));
 const BusinessSelectPage = lazy(() => import('@/pages/business-select/page'));
 const StockTransferPage = lazy(() => import('@/pages/stock-transfer/page'));
@@ -26,6 +27,7 @@ const StockTransferPage = lazy(() => import('@/pages/stock-transfer/page'));
 const routes: RouteObject[] = [
   { path: '/login', element: <RouteSuspense><LoginPage /></RouteSuspense> },
   { path: '/register', element: <RouteSuspense><RegisterPage /></RouteSuspense> },
+  { path: '/accept-invite', element: <RouteSuspense><AcceptInvitePage /></RouteSuspense> },
   { path: '/businesses', element: <RouteSuspense><BusinessSelectPage /></RouteSuspense> },
   { path: '/', element: <RouteSuspense><ProtectedRoute permission="dashboard"><DashboardPage /></ProtectedRoute></RouteSuspense> },
   { path: '/pos', element: <RouteSuspense><ProtectedRoute permission="pos"><POSPage /></ProtectedRoute></RouteSuspense> },

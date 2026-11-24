@@ -1,40 +1,51 @@
-import type { BusinessRow, BusinessStatus, ProfileRow } from '@/types';
+import type { BusinessRow, ProfileRow } from '@/types';
+import type { StatusAction } from '@/lib/status';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { BusinessCard } from '@/components/business/BusinessCard';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagination } from '@/lib/usePagination';
 
 export function ApprovalsPage({
   businesses,
   profileById,
   actionId,
-  onUpdateStatus,
+  onAction,
 }: {
   businesses: BusinessRow[];
   profileById: Map<string, ProfileRow>;
   actionId: string;
-  onUpdateStatus: (business: BusinessRow, status: BusinessStatus) => void;
+  onAction: (business: BusinessRow, action: StatusAction) => void;
 }) {
+  const oldestFirst = [...businesses].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  const pager = usePagination(oldestFirst, '');
+
   if (businesses.length === 0) {
     return (
       <EmptyState
-        icon="ri-shield-check-line"
+        icon="ri-check-double-line"
+        tone="green"
         title="No pending approvals"
-        text="Newly created businesses will appear here before they can operate."
+        text="When an owner registers a new business, it appears here for you to approve or decline."
       />
     );
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      {businesses.map((business) => (
-        <BusinessCard
-          key={business.id}
-          business={business}
-          owner={profileById.get(business.owner_id)}
-          actionId={actionId}
-          primaryActions={['active', 'inactive']}
-          onUpdateStatus={onUpdateStatus}
-        />
-      ))}
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600">
+        <span className="font-semibold text-slate-900">{businesses.length}</span> request{businesses.length === 1 ? '' : 's'}, oldest first.
+        Approve to let the owner start trading, or decline to keep the business inactive.
+      </p>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {pager.pageItems.map((business) => (
+          <BusinessCard key={business.id} business={business} owner={profileById.get(business.owner_id)} actionId={actionId} onAction={onAction} />
+        ))}
+      </div>
+      {pager.pageCount > 1 && (
+        <div className="card">
+          <Pagination page={pager.page} pageCount={pager.pageCount} from={pager.from} to={pager.to} total={pager.total} noun="requests" onPage={pager.setPage} />
+        </div>
+      )}
     </div>
   );
 }

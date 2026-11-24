@@ -33,7 +33,7 @@ const pageTitles: Record<string, string> = {
 export default function Topbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const title = pageTitles[location.pathname] || 'Bizzy App Business Management System';
+  const title = pageTitles[location.pathname] || 'GeoStella Business Management System';
   const [showNotif, setShowNotif] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
@@ -58,20 +58,21 @@ export default function Topbar() {
   const { isCollapsed, toggle } = useSidebar();
 
   return (
-    <header className={`fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 flex items-center px-4 lg:px-6 z-20 transition-[left] duration-200 ${isCollapsed ? 'lg:left-20' : 'lg:left-64'}`}>
+    <header className={`fixed top-0 left-0 right-0 h-16 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75 border-b border-slate-200/80 flex items-center gap-2 px-4 lg:px-8 z-20 transition-[left] duration-200 ease-out ${isCollapsed ? 'lg:left-[76px]' : 'lg:left-64'}`}>
       {/* Hamburger — mobile only */}
       <button
         onClick={toggle}
-        className="lg:hidden mr-3 w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer flex-shrink-0"
+        aria-label="Open menu"
+        className="lg:hidden mr-1 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer flex-shrink-0"
       >
-        <i className="ri-menu-line text-xl"></i>
+        <i className="ri-menu-2-line text-xl"></i>
       </button>
 
       {/* Title */}
       <div className="flex-1 min-w-0">
-        <h1 className="text-slate-800 font-bold text-lg truncate">{title}</h1>
-        <p className="text-slate-400 text-xs hidden sm:block">
-          {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+        <h1 className="text-slate-900 font-display font-bold text-[17px] leading-tight truncate">{title}</h1>
+        <p className="text-slate-500 text-[12px] hidden sm:block mt-0.5">
+          {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </p>
       </div>
 
@@ -90,11 +91,12 @@ export default function Topbar() {
                 return next;
               });
             }}
-            className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-all cursor-pointer relative"
+            aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+            className={`w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer relative ${showNotif ? 'bg-slate-100 text-slate-800' : ''}`}
           >
-            <i className="ri-notification-3-line text-lg"></i>
+            <i className="ri-notification-3-line text-[19px]"></i>
             {unreadCount > 0 && (
-              <span className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-white text-xs font-bold px-1 ${criticalCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
+              <span className={`absolute top-1 right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-white text-[10.5px] font-bold px-1 ring-2 ring-white tabular-nums ${criticalCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
                 {unreadCount}
               </span>
             )}
@@ -116,9 +118,11 @@ export default function Topbar() {
         <div className="relative" ref={userMenuRef}>
           <button
             onClick={() => setShowUserMenu((v) => !v)}
-            className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 rounded-lg px-2 py-1.5 transition-all"
+            aria-haspopup="menu"
+            aria-expanded={showUserMenu}
+            className={`flex items-center gap-2.5 cursor-pointer hover:bg-slate-100 rounded-lg pl-1.5 pr-2 h-10 ${showUserMenu ? 'bg-slate-100' : ''}`}
           >
-            <div className={`w-8 h-8 rounded-full ${currentUser?.avatarColor ?? 'bg-slate-400'} flex items-center justify-center text-white text-xs font-bold overflow-hidden`}>
+            <div className={`w-8 h-8 rounded-full ${currentUser?.avatarColor ?? 'bg-slate-400'} flex items-center justify-center text-white text-xs font-bold overflow-hidden ring-2 ring-white shadow-xs`}>
               {currentUser?.avatarUrl ? (
                 <img src={currentUser.avatarUrl} alt={currentUser.name} className="w-full h-full object-cover" />
               ) : (
@@ -135,21 +139,23 @@ export default function Topbar() {
           </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 top-11 w-52 bg-white border border-slate-200 rounded-xl overflow-hidden z-50" style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.10)' }}>
-              <div className="px-4 py-3 border-b border-slate-100">
-                <p className="text-slate-800 text-sm font-semibold truncate">{currentUser?.name}</p>
-                <p className="text-slate-400 text-xs truncate">{currentUser?.email}</p>
+            <div role="menu" className="popover absolute right-0 top-12 w-60 p-1.5 z-50">
+              <div className="px-2.5 pt-2 pb-2.5 mb-1 border-b border-slate-100">
+                <p className="text-slate-900 text-sm font-semibold truncate">{currentUser?.name}</p>
+                <p className="text-slate-500 text-xs truncate mt-0.5">{currentUser?.email}</p>
               </div>
               <button
+                role="menuitem"
                 onClick={() => { setShowUserMenu(false); setShowAccountSettings(true); }}
-                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13.5px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                <i className="ri-settings-3-line text-base"></i>
+                <i className="ri-user-settings-line text-base text-slate-400"></i>
                 Account settings
               </button>
               <button
+                role="menuitem"
                 onClick={() => { setShowUserMenu(false); logout().then(() => navigate('/login')); }}
-                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer border-t border-slate-100"
+                className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13.5px] font-medium text-red-600 hover:bg-red-50 cursor-pointer"
               >
                 <i className="ri-logout-box-r-line text-base"></i>
                 Sign out

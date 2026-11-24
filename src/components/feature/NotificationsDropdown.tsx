@@ -73,8 +73,8 @@ export default function NotificationsDropdown({ notifications, onDismiss, onDism
 
   return (
     <div
-      className="absolute right-0 top-11 w-[22rem] bg-white border border-slate-200 rounded-2xl z-50 flex flex-col overflow-hidden"
-      style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.12)', maxHeight: '80vh' }}
+      className="popover absolute right-0 top-12 w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl z-50 flex flex-col overflow-hidden"
+      style={{ maxHeight: '80vh' }}
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 flex-shrink-0">

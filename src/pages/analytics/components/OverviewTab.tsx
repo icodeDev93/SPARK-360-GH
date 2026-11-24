@@ -98,23 +98,23 @@ export default function OverviewTab({ filter }: Props) {
                 <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-full overflow-visible">
                   <defs>
                     <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" stopOpacity="0.18" />
-                      <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+                      <stop offset="0%" stopColor="#3d6ef4" stopOpacity="0.18" />
+                      <stop offset="100%" stopColor="#3d6ef4" stopOpacity="0" />
                     </linearGradient>
                   </defs>
                   {/* Gridlines */}
                   {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-                    <line key={t} x1={PAD.left} x2={W - PAD.right} y1={PAD.top + innerH * (1 - t)} y2={PAD.top + innerH * (1 - t)} stroke="#f1f5f9" strokeWidth="1" />
+                    <line key={t} x1={PAD.left} x2={W - PAD.right} y1={PAD.top + innerH * (1 - t)} y2={PAD.top + innerH * (1 - t)} stroke="#eef0f4" strokeWidth="1" />
                   ))}
                   {/* Area fill */}
                   <path d={areaPath} fill="url(#revGrad)" />
                   {/* Trend line */}
-                  <path d={linePath} fill="none" stroke="#6366f1" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={linePath} fill="none" stroke="#3d6ef4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                   {/* Data points + tooltips */}
                   {points.map((p) => (
                     <g key={p.date} className="group cursor-pointer">
                       <circle cx={p.x} cy={p.y} r="8" fill="transparent" />
-                      <circle cx={p.x} cy={p.y} r="3.5" fill="#6366f1" stroke="white" strokeWidth="2" className="transition-all group-hover:r-5" />
+                      <circle cx={p.x} cy={p.y} r="3.5" fill="#3d6ef4" stroke="white" strokeWidth="2" className="transition-all group-hover:r-5" />
                       <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                         <rect x={p.x - 36} y={p.y - 30} width="72" height="20" rx="4" fill="#1e293b" />
                         <text x={p.x} y={p.y - 16} textAnchor="middle" fill="white" fontSize="9" fontFamily="monospace">₵{p.revenue.toFixed(2)}</text>
@@ -123,7 +123,7 @@ export default function OverviewTab({ filter }: Props) {
                   ))}
                   {/* X-axis labels */}
                   {points.map((p, i) => i % labelStep === 0 && (
-                    <text key={p.date} x={p.x} y={H - 4} textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="sans-serif">
+                    <text key={p.date} x={p.x} y={H - 4} textAnchor="middle" fill="#96a0b2" fontSize="9" fontFamily="sans-serif">
                       {p.date.slice(5)}
                     </text>
                   ))}
@@ -139,9 +139,9 @@ export default function OverviewTab({ filter }: Props) {
           <div className="flex flex-col items-center justify-center py-4">
             <div className="relative w-36 h-36 mb-4">
               <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="4" />
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e5eb" strokeWidth="4" />
                 <circle
-                  cx="18" cy="18" r="15.9" fill="none" stroke="#6366f1" strokeWidth="4"
+                  cx="18" cy="18" r="15.9" fill="none" stroke="#3d6ef4" strokeWidth="4"
                   strokeDasharray={`${totalRevenue + totalExpenses > 0 ? (totalRevenue / (totalRevenue + totalExpenses)) * 100 : 0} ${totalRevenue + totalExpenses > 0 ? 100 - (totalRevenue / (totalRevenue + totalExpenses)) * 100 : 100}`}
                   strokeDashoffset="0" className="transition-all duration-700"
                 />

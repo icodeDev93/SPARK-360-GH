@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import type { CreditPayment, InvoiceRecord, SaleLineItem, PaymentMethod, SalePriceLevel } from '@/types/erp';
 import { generateNextInvoiceNo, generateReceiptNo, buildInvoice, refundInvoice, calcLineItem, calcInvoiceTotals } from '@/services/salesService';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { reportAppError } from '@/lib/appErrors';
 
 export type { InvoiceRecord, SaleLineItem, PaymentMethod };
 
@@ -199,21 +200,21 @@ const toCreditPayment = (payment: CreditPaymentRow): CreditPayment => ({
 });
 
 const fetchCreditPayments = async (businessId: string): Promise<CreditPaymentRow[]> => {
-  const fullResult = await supabase
+  const fullResult = await api
     .from('credit_payments')
     .select('id,customer_id,sale_id,invoice_number,receipt_id,amount,payment_method,notes,created_at,receipts(receipt_number)')
     .eq('business_id', businessId);
 
   if (!fullResult.error) return (fullResult.data ?? []) as CreditPaymentRow[];
 
-  const metadataResult = await supabase
+  const metadataResult = await api
     .from('credit_payments')
     .select('id,customer_id,sale_id,invoice_number,receipt_id,amount,payment_method,notes,created_at')
     .eq('business_id', businessId);
 
   if (!metadataResult.error) return (metadataResult.data ?? []) as CreditPaymentRow[];
 
-  const totalsResult = await supabase
+  const totalsResult = await api
     .from('credit_payments')
     .select('sale_id,invoice_number,amount')
     .eq('business_id', businessId);
@@ -273,17 +274,17 @@ const saleRow = (invoice: InvoiceRecord, businessId: string) => {
 })};
 
 const insertSale = async (inv: InvoiceRecord, businessId: string) => {
-  const result = await supabase.from('sales').insert(saleRow(inv, businessId)).select('id').single();
+  const result = await api.from('sales').insert(saleRow(inv, businessId)).select('id').single();
   if (result.error?.code === '42703') {
     const { items: _items, customer_id: _cid, invoice_number: _invoiceNo, business_id: _bid, ...safeRow } = saleRow(inv, businessId) as Record<string, unknown>;
-    return supabase.from('sales').insert({ ...safeRow, receipt_number: inv.invoiceNo }).select('id').single();
+    return api.from('sales').insert({ ...safeRow, receipt_number: inv.invoiceNo }).select('id').single();
   }
   return result;
 };
 
 const insertSaleItems = async (saleId: string, items: SaleLineItem[], businessId: string) => {
   const rows = saleItemRows(saleId, items, businessId);
-  const { error } = await supabase.from('sale_items').insert(rows);
+  const { error } = await api.from('sale_items').insert(rows);
   if (error) {
     console.error(error);
     throw new Error(error.message || 'Sale items could not be saved.');
@@ -356,7 +357,7 @@ const toSaleRecord = (inv: InvoiceRecord): SaleRecord => ({
 });
 
 const findSaleByInvoiceNo = async (invoiceNo: string, businessId: string): Promise<{ id: string } | null> => {
-  const byInvoice = await supabase
+  const byInvoice = await api
     .from('sales')
     .select('id')
     .eq('business_id', businessId)
@@ -368,7 +369,7 @@ const findSaleByInvoiceNo = async (invoiceNo: string, businessId: string): Promi
     console.error(byInvoice.error);
   }
 
-  const byLegacyReceipt = await supabase
+  const byLegacyReceipt = await api
     .from('sales')
     .select('id')
     .eq('business_id', businessId)
@@ -403,12 +404,12 @@ export function useSalesLog() {
       if (cachedInvoices.length) setInvoices(cachedInvoices);
       if (cachedPayments.length) setCreditPayments(cachedPayments);
 
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from('sales')
         .select('*, sale_items(*), receipts(receipt_number)')
         .eq('business_id', activeBusinessId)
         .order('sale_date', { ascending: false });
-      if (error) { console.error(error); setLoading(false); return; }
+      if (error) { console.error(error); reportAppError('Sales could not be loaded', error); setLoading(false); return; }
       const paymentTotals = new Map<string, number>();
       const payments = await fetchCreditPayments(activeBusinessId);
       payments.forEach((payment) => {
@@ -428,7 +429,7 @@ export function useSalesLog() {
 
     fetchSales();
 
-    const channel = supabase
+    const channel = api
       .channel('sales-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sales', filter: `business_id=eq.${activeBusinessId}` }, fetchSales)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items', filter: `business_id=eq.${activeBusinessId}` }, fetchSales)
@@ -436,7 +437,7 @@ export function useSalesLog() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'credit_payments', filter: `business_id=eq.${activeBusinessId}` }, fetchSales)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { api.removeChannel(channel); };
   }, [activeBusinessId]);
 
   const addInvoice = async (
@@ -448,7 +449,7 @@ export function useSalesLog() {
       throw new Error('This business is not confirmed for your account. Please reselect the business and try again.');
     }
     let invoiceNo = generateNextInvoiceNo(invoices);
-    const liveInvoices = await supabase
+    const liveInvoices = await api
       .from('sales')
       .select('invoice_number')
       .eq('business_id', activeBusinessId)
@@ -499,7 +500,7 @@ export function useSalesLog() {
         await insertSaleItems(sale.id, newInvoice.items, activeBusinessId);
       }
       if (newInvoice.receiptNo) {
-        const receiptResult = await supabase
+        const receiptResult = await api
           .from('receipts')
           .insert(receiptRow(sale.id, newInvoice, newInvoice.receiptNo, newInvoice.paymentMethod, newInvoice.netSales, activeBusinessId));
         if (receiptResult.error) throw new Error(receiptResult.error.message || 'Receipt could not be saved.');
@@ -507,10 +508,10 @@ export function useSalesLog() {
       // Stock deduction is handled by the DB trigger on sale_items INSERT
       // For credit sales, increase the customer's outstanding balance
       if (status === 'credit' && newInvoice.customerId && newInvoice.customerId !== 'walk-in') {
-        const { data: cust } = await supabase
+        const { data: cust } = await api
           .from('customers').select('outstanding_balance').eq('business_id', activeBusinessId).eq('id', newInvoice.customerId).single();
         if (cust) {
-          await supabase.from('customers').update({
+          await api.from('customers').update({
             outstanding_balance: (cust.outstanding_balance ?? 0) + newInvoice.netSales,
           }).eq('business_id', activeBusinessId).eq('id', newInvoice.customerId);
         }
@@ -536,7 +537,7 @@ export function useSalesLog() {
       queueLocalMutation('sales', invoiceNo, 'update', nextInvoices.find((inv) => inv.invoiceNo === invoiceNo));
       return;
     }
-    const { error } = await supabase.from('sales')
+    const { error } = await api.from('sales')
       .update({ status: 'refunded' }).eq('id', sale.id);
     if (error) {
       console.error(error);
@@ -557,27 +558,27 @@ export function useSalesLog() {
     if (!activeBusinessId) return { success: true };
     const sale = await findSaleByInvoiceNo(invoiceNo, activeBusinessId);
     if (sale) {
-      await supabase.from('credit_payments').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
-      await supabase.from('credit_payments').delete().eq('business_id', activeBusinessId).eq('invoice_number', invoiceNo);
-      await supabase.from('sale_items').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
-      await supabase.from('receipts').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
+      await api.from('credit_payments').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
+      await api.from('credit_payments').delete().eq('business_id', activeBusinessId).eq('invoice_number', invoiceNo);
+      await api.from('sale_items').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
+      await api.from('receipts').delete().eq('business_id', activeBusinessId).eq('sale_id', sale.id);
       if (invoice?.status === 'credit' && invoice.customerId && invoice.customerId !== 'walk-in' && invoice.balanceDue > 0) {
-        const { data: cust } = await supabase
+        const { data: cust } = await api
           .from('customers')
           .select('outstanding_balance')
           .eq('business_id', activeBusinessId)
           .eq('id', invoice.customerId)
           .maybeSingle();
         if (cust) {
-          await supabase.from('customers').update({
+          await api.from('customers').update({
             outstanding_balance: Math.max(0, Number(cust.outstanding_balance ?? 0) - invoice.balanceDue),
           }).eq('business_id', activeBusinessId).eq('id', invoice.customerId);
         }
       }
     }
     const { error } = sale
-      ? await supabase.from('sales').delete().eq('id', sale.id)
-      : await supabase.from('sales').delete().eq('business_id', activeBusinessId).eq('receipt_number', invoiceNo);
+      ? await api.from('sales').delete().eq('id', sale.id)
+      : await api.from('sales').delete().eq('business_id', activeBusinessId).eq('receipt_number', invoiceNo);
     if (error) {
       console.error(error);
       queueLocalMutation('sales', invoiceNo, 'delete', { invoiceNo });
@@ -635,7 +636,7 @@ export function useSalesLog() {
         return { receiptNo, remainingBalance };
       }
 
-      const { error } = await supabase.from('sales')
+      const { error } = await api.from('sales')
         .update({ status: nextStatus, receipt_number: receiptNo }).eq('business_id', activeBusinessId).eq('id', sale.id);
       if (error) {
         console.error(error);
@@ -650,21 +651,28 @@ export function useSalesLog() {
       }
 
       if (inv.customerId && inv.customerId !== 'walk-in') {
-        const { data: cust } = await supabase
+        const { data: cust } = await api
           .from('customers').select('outstanding_balance').eq('business_id', activeBusinessId).eq('id', inv.customerId).single();
         if (cust) {
-          await supabase.from('customers').update({
+          await api.from('customers').update({
             outstanding_balance: Math.max(0, (cust.outstanding_balance ?? 0) - paymentAmount),
           }).eq('business_id', activeBusinessId).eq('id', inv.customerId);
         }
       }
 
-      const { data: receipt, error: receiptError } = await supabase
+      const { data: receipt, error: receiptError } = await api
         .from('receipts')
         .insert(receiptRow(sale.id, updatedInvoice, receiptNo, paymentMethod, paymentAmount, activeBusinessId))
         .select('id')
         .single();
-      if (receiptError) console.error(receiptError);
+      if (receiptError) {
+        console.error(receiptError);
+        reportAppError(
+          'Payment was recorded, but its receipt could not be saved',
+          receiptError,
+          { level: 'warning' },
+        );
+      }
 
       const paymentPayload = {
         business_id: activeBusinessId,
@@ -677,13 +685,17 @@ export function useSalesLog() {
         notes: sanitizeMultiline(notes) || `${nextStatus === 'completed' ? 'Final' : 'Partial'} payment for credit invoice ${cleanInvoiceNo}`,
       };
 
-      const paymentResult = await supabase.from('credit_payments').insert(paymentPayload);
+      const paymentResult = await api.from('credit_payments').insert(paymentPayload);
       if (paymentResult.error?.code === '42703') {
         const { invoice_number: _invoiceNumber, receipt_id: _receiptId, ...legacyPayload } = paymentPayload;
-        const legacyResult = await supabase.from('credit_payments').insert(legacyPayload);
-        if (legacyResult.error) console.error(legacyResult.error);
+        const legacyResult = await api.from('credit_payments').insert(legacyPayload);
+        if (legacyResult.error) {
+          console.error(legacyResult.error);
+          reportAppError('Credit payment history could not be saved', legacyResult.error);
+        }
       } else if (paymentResult.error) {
         console.error(paymentResult.error);
+        reportAppError('Credit payment history could not be saved', paymentResult.error);
       }
 
       const nextPayments = [
@@ -765,7 +777,7 @@ export function useSalesLog() {
       const lineTotal = item.unitPrice * netQty;
       const lineCost = item.costPrice * netQty;
       // net_quantity is generated — only update returned_quantity and line totals
-      const { error: siErr } = await supabase.from('sale_items').update({
+      const { error: siErr } = await api.from('sale_items').update({
         returned_quantity: newReturnsQty,
         line_total: lineTotal,
         line_cost: lineCost,
@@ -776,7 +788,7 @@ export function useSalesLog() {
       // Stock is restored by the DB trigger on sale_items returned_quantity UPDATE
     }
 
-    await supabase.from('sales').update({
+    await api.from('sales').update({
       total_amount: newTotals.netSales,
       total_cost: newTotals.totalCost,
       gross_margin: newTotals.grossMargin,
@@ -791,10 +803,10 @@ export function useSalesLog() {
       }, 0);
       const outstandingReduction = Math.min(inv.balanceDue, returnedValue);
       if (outstandingReduction > 0) {
-        const { data: cust } = await supabase
+        const { data: cust } = await api
           .from('customers').select('outstanding_balance').eq('business_id', activeBusinessId).eq('id', inv.customerId).single();
         if (cust) {
-          await supabase.from('customers').update({
+          await api.from('customers').update({
             outstanding_balance: Math.max(0, (cust.outstanding_balance ?? 0) - outstandingReduction),
           }).eq('business_id', activeBusinessId).eq('id', inv.customerId);
         }

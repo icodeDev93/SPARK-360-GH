@@ -149,7 +149,7 @@ export default function ExportMenu({ activeTab, filter }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-12 w-64 bg-white border border-slate-200 rounded-2xl z-50 overflow-hidden" style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.10)' }}>
+        <div className="popover absolute right-0 top-12 w-64 rounded-2xl z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100">
             <p className="text-slate-700 font-bold text-sm">Export Report</p>
             <p className="text-slate-400 text-xs mt-0.5">{filter.label} - {exportCountLabel}</p>

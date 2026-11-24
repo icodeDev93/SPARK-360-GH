@@ -1,56 +1,64 @@
-import type { BusinessRow, BusinessStatus, ProfileRow } from '@/types';
-import { initials } from '@/lib/format';
+import type { BusinessRow, ProfileRow } from '@/types';
+import type { StatusAction } from '@/lib/status';
+import { formatDate, initials, timeAgo } from '@/lib/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { ActionButton } from '@/components/ui/ActionButton';
+import { BusinessActions } from './BusinessActions';
 
+export function BusinessLogo({ business, size = 'md' }: { business: BusinessRow; size?: 'sm' | 'md' | 'lg' }) {
+  const dims = size === 'lg' ? 'h-12 w-12 text-sm' : size === 'md' ? 'h-10 w-10 text-[13px]' : 'h-8 w-8 text-[11px]';
+  return (
+    <div className={`${dims} flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 font-bold text-indigo-700 ring-1 ring-indigo-100`}>
+      {business.logo_url ? <img src={business.logo_url} alt="" className="h-full w-full bg-white object-contain p-0.5" /> : initials(business.business_name)}
+    </div>
+  );
+}
+
+/** Approval request: everything needed to decide, with the decision at the bottom. */
 export function BusinessCard({
   business,
   owner,
   actionId,
-  primaryActions,
-  onUpdateStatus,
+  onAction,
 }: {
   business: BusinessRow;
   owner?: ProfileRow;
   actionId: string;
-  primaryActions: BusinessStatus[];
-  onUpdateStatus: (business: BusinessRow, status: BusinessStatus) => void;
+  onAction: (business: BusinessRow, action: StatusAction) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm shadow-slate-200/40 transition-shadow hover:shadow-md">
-      <div className="mb-4 flex items-start justify-between gap-4">
+    <article className="card flex flex-col p-5">
+      <header className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 text-sm font-extrabold text-indigo-600">
-            {business.logo_url ? (
-              <img src={business.logo_url} alt="" className="h-full w-full object-cover" />
-            ) : (
-              initials(business.business_name)
-            )}
-          </div>
+          <BusinessLogo business={business} size="lg" />
           <div className="min-w-0">
-            <p className="truncate text-base font-extrabold text-slate-900">{business.business_name}</p>
-            <p className="truncate text-sm font-medium text-slate-400">{business.address || 'No address'}</p>
+            <h3 className="truncate text-[16px] font-bold text-slate-900">{business.business_name}</h3>
+            <p className="text-xs text-slate-500">Requested {timeAgo(business.created_at)} · {formatDate(business.created_at)}</p>
           </div>
         </div>
         <StatusBadge status={business.status} />
-      </div>
-      <div className="mb-4 rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Owner</p>
-        <p className="mt-1 text-sm font-extrabold text-slate-800">{owner?.name ?? 'Unknown owner'}</p>
-        <p className="text-xs text-slate-500">{owner?.email ?? business.owner_id}</p>
-        {owner?.phone && <p className="mt-1 text-xs text-slate-500">{owner.phone}</p>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {primaryActions.map((status) => (
-          <ActionButton
-            key={status}
-            status={status}
-            loading={actionId === `${business.id}:${status}`}
-            disabled={business.status === status}
-            onClick={() => onUpdateStatus(business, status)}
-          />
-        ))}
-      </div>
-    </div>
+      </header>
+
+      <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="eyebrow">Owner</dt>
+          <dd className="mt-1 truncate font-semibold text-slate-900">{owner?.name ?? 'Unknown owner'}</dd>
+          <dd className="truncate text-xs text-slate-500">{owner?.email ?? business.owner_id}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="eyebrow">Contact</dt>
+          <dd className="mt-1 truncate text-slate-700">{business.phone || owner?.phone || 'No phone'}</dd>
+          <dd className="truncate text-xs text-slate-500">{business.email || 'No business email'}</dd>
+        </div>
+        <div className="min-w-0 sm:col-span-2">
+          <dt className="eyebrow">Address</dt>
+          <dd className="mt-1 text-slate-700">{business.address || 'No address given'}</dd>
+        </div>
+      </dl>
+
+      <footer className="mt-4 flex items-center justify-between gap-3">
+        <p className="text-xs text-slate-500">Approving lets the owner start trading right away.</p>
+        <BusinessActions business={business} actionId={actionId} onAction={onAction} size="md" />
+      </footer>
+    </article>
   );
 }

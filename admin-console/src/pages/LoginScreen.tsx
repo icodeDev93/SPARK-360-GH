@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
+import { BrandMark } from '@/components/ui/BrandMark';
 
-const features: { icon: string; label: string }[] = [
-  { icon: 'ri-shield-check-line', label: 'Business Approvals' },
-  { icon: 'ri-building-4-line', label: 'Platform Businesses' },
-  { icon: 'ri-group-line', label: 'Owner & User Oversight' },
+const features: { icon: string; title: string; text: string }[] = [
+  { icon: 'ri-shield-check-line', title: 'Approve new businesses', text: 'Review sign-ups before they can trade.' },
+  { icon: 'ri-building-4-line', title: 'Control business access', text: 'Deactivate, archive or restore in one click.' },
+  { icon: 'ri-user-star-line', title: 'Oversee owners', text: 'See every owner, their businesses and staff.' },
 ];
 
 export function LoginScreen() {
@@ -18,148 +19,110 @@ export function LoginScreen() {
     event.preventDefault();
     setError('');
     setLoading(true);
-    const { error: loginError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (loginError) setError(loginError.message);
+    const { error: loginError } = await api.auth.signInWithPassword({ email: email.trim(), password });
+    if (loginError) setError(loginError.message === 'Invalid login credentials' ? 'That email and password combination is not correct.' : loginError.message);
     setLoading(false);
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
-      {/* Left panel — branding */}
-      <div className="hidden lg:flex lg:w-[42%] bg-[#1e2139] flex-col justify-between p-12">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 bg-indigo-600 rounded-xl flex items-center justify-center">
-            <i className="ri-building-4-line text-white text-2xl" />
-          </div>
+    <div className="flex min-h-screen bg-white">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:w-[44%] xl:p-14">
+        <div aria-hidden className="absolute inset-0" style={{ background: 'radial-gradient(70% 50% at 0% 0%, rgb(var(--brand-600) / 0.42), transparent 70%), radial-gradient(60% 40% at 100% 100%, rgb(var(--brand-800) / 0.45), transparent 70%)' }} />
+        <div
+          aria-hidden
+          className="absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage: 'linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)',
+            backgroundSize: '44px 44px',
+            maskImage: 'radial-gradient(ellipse 80% 60% at 20% 20%, black 10%, transparent 70%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 80% 60% at 20% 20%, black 10%, transparent 70%)',
+          }}
+        />
+
+        <div className="relative flex items-center gap-3">
+          <BrandMark className="h-10 w-10 shadow-lg shadow-black/40" />
           <div>
-            <span className="text-white font-bold text-xl leading-tight tracking-tight block max-w-[18rem]">
-              Bizzy App Admin Console
-            </span>
-            <p className="text-slate-400 text-sm">Platform Administration</p>
+            <p className="font-display text-[17px] font-bold leading-tight">GeoStella</p>
+            <p className="text-[12.5px] text-slate-400">Business Management System</p>
           </div>
         </div>
 
-        <div>
-          <h2 className="text-white text-4xl font-bold leading-snug mb-4">
-            Oversee every business,
-            <br />
-            all in one place.
+        <div className="relative max-w-md">
+          <span className="mb-5 inline-flex items-center gap-1.5 rounded-md bg-white/[0.07] px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-indigo-300 ring-1 ring-inset ring-white/10">
+            <i className="ri-shield-keyhole-line" aria-hidden="true" /> Platform administration
+          </span>
+          <h2 className="font-display text-[40px] font-bold leading-[1.08] tracking-[-0.03em]">
+            Every business on GeoStella, in one place.
           </h2>
-          <p className="text-slate-400 text-base leading-relaxed max-w-xs">
-            Approve new signups, manage business status, and keep track of platform owners and users.
-          </p>
-
-          <div className="mt-10 flex flex-col gap-4">
-            {features.map(({ icon, label }) => (
-              <div key={label} className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center">
-                  <i className={`${icon} text-indigo-400 text-lg`} />
+          <ul className="mt-10 space-y-5">
+            {features.map(({ icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07] ring-1 ring-white/10">
+                  <i className={`${icon} text-[17px] text-indigo-300`} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold">{title}</p>
+                  <p className="mt-0.5 text-[13px] text-slate-400">{text}</p>
                 </div>
-                <span className="text-slate-300 text-base">{label}</span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
-        <p className="text-slate-600 text-sm">
-          Powered By{' '}
-          <a
-            href="https://www.triaxistechnologies.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-slate-400 hover:text-indigo-400 transition-colors"
-          >
-            TriAxis Technologies
-          </a>{' '}
-          &copy; {new Date().getFullYear()}. All rights reserved.
+        <p className="relative text-[12.5px] text-slate-400">
+          Powered by{' '}
+          <a href="https://movidatech.com" target="_blank" rel="noopener noreferrer" className="text-slate-200 hover:text-white">MovidaTech</a>
+          {' '}&copy; {new Date().getFullYear()}
         </p>
-      </div>
+      </aside>
 
-      {/* Right panel — form */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-md">
-          {/* Mobile logo */}
-          <div className="flex lg:hidden items-center gap-3 mb-10">
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center">
-              <i className="ri-building-4-line text-white text-xl" />
-            </div>
-            <span className="text-slate-800 font-bold text-base leading-tight tracking-tight">
-              Bizzy App Admin Console
-            </span>
-          </div>
-
-          <h1 className="text-slate-800 font-bold text-3xl mb-2">Welcome back!</h1>
-          <p className="text-slate-500 text-base mb-10">Sign in with your platform admin account.</p>
-
-          <form onSubmit={submit} className="flex flex-col gap-6">
-            <div>
-              <label className="block text-slate-700 text-base font-semibold mb-2">Email address</label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <i className="ri-mail-line text-lg" />
-                </span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="admin@example.com"
-                  autoComplete="email"
-                  required
-                  className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-lg text-base text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-slate-700 text-base font-semibold mb-2">Password</label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <i className="ri-lock-line text-lg" />
-                </span>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  required
-                  className="w-full pl-10 pr-11 py-3 border border-slate-200 rounded-lg text-base text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  <i className={`${showPassword ? 'ri-eye-off-line' : 'ri-eye-line'} text-lg`} />
-                </button>
-              </div>
-            </div>
-
-            {error && (
-              <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-                <i className="ri-error-warning-line text-red-500 text-lg flex-shrink-0" />
-                <p className="text-red-600 text-base">{error}</p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg text-base transition-colors flex items-center justify-center gap-2 cursor-pointer mt-1"
-            >
-              {loading ? (
-                <>
-                  <i className="ri-loader-4-line animate-spin text-lg" />
-                  Signing in…
-                </>
-              ) : (
-                'Sign In'
-              )}
-            </button>
-          </form>
+      <main className="flex flex-1 flex-col">
+        <div className="flex items-center gap-2.5 px-6 pt-6 lg:hidden">
+          <BrandMark className="h-9 w-9" />
+          <span className="font-display text-[16px] font-bold text-slate-900">GeoStella <span className="font-medium text-slate-500">Admin</span></span>
         </div>
-      </div>
+        <div className="flex flex-1 items-center justify-center px-6 py-10 sm:px-10">
+          <div className="animate-fade-up w-full max-w-[400px]">
+            <h1 className="font-display text-[28px] font-bold tracking-[-0.02em] text-slate-900">Admin sign in</h1>
+            <p className="mb-8 mt-1.5 text-[15px] text-slate-500">Use your platform administrator account.</p>
+
+            <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+              <div>
+                <label htmlFor="admin-email" className="mb-1.5 block text-[13.5px] font-semibold text-slate-700">Email address</label>
+                <div className="relative">
+                  <i className="ri-mail-line pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[17px] text-slate-400" aria-hidden="true" />
+                  <input id="admin-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@movidatech.com" autoComplete="email" autoFocus required className="input h-11 pl-10 text-[15px]" />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="admin-password" className="mb-1.5 block text-[13.5px] font-semibold text-slate-700">Password</label>
+                <div className="relative">
+                  <i className="ri-lock-line pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[17px] text-slate-400" aria-hidden="true" />
+                  <input id="admin-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required className="input h-11 pl-10 pr-11 text-[15px]" />
+                  <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <i className={`${showPassword ? 'ri-eye-off-line' : 'ri-eye-line'} text-[17px]`} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3">
+                  <i className="ri-error-warning-line mt-px text-[17px] text-red-500" aria-hidden="true" />
+                  <p className="text-[13.5px] leading-snug text-red-700">{error}</p>
+                </div>
+              )}
+
+              <button type="submit" disabled={loading || !email || !password} className="btn-primary mt-1 h-11 w-full text-[15px]">
+                {loading ? <><i className="ri-loader-4-line animate-spin text-lg" aria-hidden="true" /> Signing in…</> : 'Sign in'}
+              </button>
+            </form>
+
+            <p className="mt-8 border-t border-slate-100 pt-6 text-center text-[13px] text-slate-500">
+              Not an administrator? Sign in to GeoStella from the main app instead.
+            </p>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

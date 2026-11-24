@@ -182,7 +182,7 @@ export default function StoreInfoSection({ settings, onChange }: Props) {
             value={draft.storeName}
             onChange={(e) => setField('storeName', e.target.value)}
             onBlur={(e) => queueSaveField('storeName', sanitizeText(e.target.value))}
-            placeholder="e.g. Bizzy App Business Management System Store"
+            placeholder="e.g. Accra Central Store"
             maxLength={100}
             className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all"
           />
@@ -224,7 +224,7 @@ export default function StoreInfoSection({ settings, onChange }: Props) {
               setField('storeSenderId', cleanSenderId(e.target.value));
             }}
             onBlur={(e) => saveSenderId(e.target.value)}
-            placeholder="e.g. BIZZYAPP"
+            placeholder="e.g. GEOSTELLA"
             maxLength={11}
             className={`w-full border rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:ring-2 transition-all ${
               senderIdError ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
