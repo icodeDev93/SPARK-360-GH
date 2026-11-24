@@ -64,10 +64,7 @@ export default function RegisterPage() {
       password,
       options: {
         // Bring people back to this site's login page after they confirm.
-        // The desktop app's own origin can't be opened from an email, so it falls back to the server's Site URL.
-        emailRedirectTo: /^https?:\/\//.test(window.location.origin) && !window.location.hostname.endsWith('tauri.localhost')
-          ? `${window.location.origin}/login`
-          : undefined,
+        emailRedirectTo: `${window.location.origin}/login`,
         data: {
           name: cleanName,
           phone: cleanPhone,

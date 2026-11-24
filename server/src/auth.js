@@ -8,12 +8,12 @@ import {
   findEmailToken, findUserByEmail, findUserById, sessionPayload, setPassword, toPublicUser, validatePassword,
 } from './users.js';
 
-/** Only allow redirects back to our own web origins (never the desktop app's internal origin). */
+/** Only allow redirects back to our own web origins. */
 export function safeBase(candidate) {
   try {
     const url = new URL(candidate);
     const origin = url.origin;
-    if (!/^https?:$/.test(url.protocol) || origin.includes('tauri.localhost')) return config.publicUrl;
+    if (!/^https?:$/.test(url.protocol)) return config.publicUrl;
     if (origin === config.publicUrl || config.allowedOrigins.includes(origin)) return origin;
   } catch { /* fall through */ }
   return config.publicUrl;

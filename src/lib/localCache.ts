@@ -1,13 +1,7 @@
-import {
-  enqueueSyncOperation,
-  isOfflineStoreAvailable,
-  listLocalRecords,
-  upsertLocalRecord,
-  type SyncOperationType,
-} from './offlineStore';
 import { reportAppError } from './appErrors';
 
-const COLLECTION_ID = '__collection__';
+export type SyncOperationType = 'create' | 'update' | 'delete';
+
 const ACTIVE_BUSINESS_KEY = 'bizzyapp:active-business-id';
 
 function activeBusinessScope() {
@@ -16,10 +10,6 @@ function activeBusinessScope() {
 
 function storageKey(entity: string) {
   return `bizzyapp:${activeBusinessScope()}:${entity}`;
-}
-
-function scopedEntity(entity: string) {
-  return `${activeBusinessScope()}:${entity}`;
 }
 
 export function createLocalId(prefix = '') {
@@ -31,16 +21,6 @@ export function createLocalId(prefix = '') {
 
 export async function loadLocalCollection<T>(entity: string): Promise<T[]> {
   try {
-    if (isOfflineStoreAvailable()) {
-      const records = await listLocalRecords<T[]>(scopedEntity(entity));
-      const collection = records.find((record) => record.recordId === COLLECTION_ID);
-      return Array.isArray(collection?.payload) ? collection.payload : [];
-    }
-  } catch (error) {
-    console.warn(`Unable to read desktop cache for ${entity}`, error);
-  }
-
-  try {
     const raw = sessionStorage.getItem(storageKey(entity));
     return raw ? JSON.parse(raw) : [];
   } catch {
@@ -51,9 +31,6 @@ export async function loadLocalCollection<T>(entity: string): Promise<T[]> {
 export async function saveLocalCollection<T>(entity: string, records: T[]) {
   try {
     sessionStorage.setItem(storageKey(entity), JSON.stringify(records));
-    if (isOfflineStoreAvailable()) {
-      await upsertLocalRecord(scopedEntity(entity), COLLECTION_ID, records);
-    }
   } catch (error) {
     console.warn(`Unable to write local cache for ${entity}`, error);
     reportAppError(
@@ -64,22 +41,15 @@ export async function saveLocalCollection<T>(entity: string, records: T[]) {
   }
 }
 
+/** The server rejected a change and there is no offline queue on the web: tell the user. */
 export async function queueLocalMutation<T>(
   entity: string,
-  recordId: string,
-  operation: SyncOperationType,
-  payload: T,
+  _recordId: string,
+  _operation: SyncOperationType,
+  _payload: T,
 ) {
-  try {
-    if (isOfflineStoreAvailable()) {
-      await enqueueSyncOperation(scopedEntity(entity), recordId, operation, payload);
-      return;
-    }
-    reportAppError('Changes were not saved', 'The server rejected this change and web offline storage is unavailable. Refresh to restore the live data.', { level: 'warning' });
-  } catch (error) {
-    console.warn(`Unable to queue offline mutation for ${entity}`, error);
-    reportAppError('Changes could not be queued', error, { level: 'warning' });
-  }
+  console.warn(`Change to ${entity} was not saved`);
+  reportAppError('Changes were not saved', 'The server rejected this change. Refresh to restore the live data.', { level: 'warning' });
 }
 
 export function isNetworkError(error: unknown) {
