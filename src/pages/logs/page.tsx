@@ -279,6 +279,15 @@ const LOGS_PER_PAGE = 25;
 export default function LogsPage() {
   const { activeBusiness, activeBusinessId } = useBusiness();
   const { currentUser } = useAuth();
+  // Only GeoStella platform administrators may delete entries (the database enforces this too).
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  useEffect(() => {
+    if (!currentUser?.id) { setIsPlatformAdmin(false); return; }
+    let cancelled = false;
+    void api.from('platform_admins').select('user_id').eq('user_id', currentUser.id).eq('is_active', true).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setIsPlatformAdmin(Boolean(data)); });
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
   const [logs, setLogs]               = useState<LogRow[]>([]);
   const [loading, setLoading]         = useState(true);
   const [expandedId, setExpandedId]   = useState<string | null>(null);
@@ -608,7 +617,7 @@ export default function LogsPage() {
                           Device: {deviceTime(log)}
                         </p>
                       )}
-                      {currentUser?.role === 'owner' && (
+                      {isPlatformAdmin && (
                         <button
                           type="button"
                           onClick={() => handleDelete(log.id)}

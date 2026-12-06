@@ -957,6 +957,7 @@ export default function SalesHistoryPage() {
           onClose={() => setPrintReceiptInvoice(null)}
           onNewSale={() => setPrintReceiptInvoice(null)}
           newSaleLabel="Close"
+          reprint
         />
       )}
     </AppLayout>

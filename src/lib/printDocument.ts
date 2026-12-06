@@ -1,4 +1,4 @@
-import { downloadsAllowed } from './readOnlyGate';
+import { downloadsAllowed, reprintsAllowed } from './readOnlyGate';
 import { logActivity } from './activityLog';
 
 export function escapePrintHtml(value: unknown): string {
@@ -16,6 +16,8 @@ type PrintHtmlOptions = {
   autoClose?: boolean;
   /** What was printed, for the Activity Log, e.g. "Printed receipt R-0042 (₵120.00)". */
   activity?: string;
+  /** A copy of an earlier receipt or invoice: refused once the trial or subscription has ended. */
+  reprint?: boolean;
 };
 
 const PRINT_SCRIPT = (autoClose: boolean) => `
@@ -51,7 +53,7 @@ const PRINT_SCRIPT = (autoClose: boolean) => `
 <\/script>`;
 
 export function printHtml(html: string, options: PrintHtmlOptions = {}): boolean {
-  if (!downloadsAllowed()) return false;
+  if (options.reprint ? !reprintsAllowed() : !downloadsAllowed()) return false;
   const win = window.open('', '_blank', options.windowFeatures ?? 'width=900,height=820');
   if (!win) {
     window.alert('Printing was blocked by the browser. Please allow popups for this app and try again.');

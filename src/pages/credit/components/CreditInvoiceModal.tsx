@@ -129,7 +129,7 @@ export default function CreditInvoiceModal({ invoice, onClose }: Props) {
   </main>
 
 </body>
-</html>`, { title: `Invoice ${invoice.invoiceNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `Printed credit invoice ${invoice.invoiceNo}` });
+</html>`, { title: `Invoice ${invoice.invoiceNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `Printed credit invoice ${invoice.invoiceNo}`, reprint: true });
   };
 
   return (

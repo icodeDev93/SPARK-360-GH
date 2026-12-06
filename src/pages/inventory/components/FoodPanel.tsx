@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
+import { useAuth } from '@/hooks/useAuth';
 import type { InventoryItem } from '@/types/erp';
 
 /**
@@ -32,6 +33,9 @@ function friendlyError(error: unknown): string {
 export default function FoodPanel({ items }: { items: InventoryItem[] }) {
   const { activeBusinessId } = useBusiness();
   const { showFeedback } = useFeedbackModal();
+  const { currentUser } = useAuth();
+  // Managers and the owner record cooked food and waste; cashiers can see the summary.
+  const canRecord = currentUser?.role === 'owner' || currentUser?.role === 'manager';
   const batchItems = useMemo(
     () => items.filter((item) => item.itemKind === 'batch').sort((a, b) => a.productName.localeCompare(b.productName)),
     [items],
@@ -108,8 +112,15 @@ export default function FoodPanel({ items }: { items: InventoryItem[] }) {
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+    <div className={canRecord ? 'grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]' : 'grid gap-4'}>
+      {!canRecord && (
+        <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+          <i className="ri-information-line mr-1 text-slate-400"></i>
+          Cooked food and waste are recorded by a manager or the owner.
+        </p>
+      )}
       {/* Record */}
+      {canRecord && (
       <div className="bg-white border border-slate-200 rounded-xl p-5 h-fit">
         <h2 className="text-slate-800 font-bold text-base">Record cooked food</h2>
         <p className="text-xs text-slate-500 mt-1">
@@ -193,6 +204,8 @@ export default function FoodPanel({ items }: { items: InventoryItem[] }) {
           </>
         )}
       </div>
+
+      )}
 
       {/* Daily summary */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

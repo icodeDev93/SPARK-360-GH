@@ -26,6 +26,8 @@ interface ReceiptModalProps {
   customerName?: string;
   onClose: () => void;
   onNewSale: () => void;
+  /** Opened from Sales History for an earlier sale (not the sale just made). */
+  reprint?: boolean;
   newSaleLabel?: string;
 }
 
@@ -56,6 +58,7 @@ export default function ReceiptModal({
   onClose,
   onNewSale,
   newSaleLabel = 'New Sale',
+  reprint = false,
 }: ReceiptModalProps) {
   const { settings } = useSettings();
   const { activeBusiness } = useBusiness();
@@ -201,7 +204,7 @@ export default function ReceiptModal({
   ${footerHtml}
 
 </body>
-</html>`, { title: `Receipt ${receiptNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `Printed receipt ${receiptNo}` });
+</html>`, { title: `Receipt ${receiptNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `${reprint ? 'Reprinted' : 'Printed'} receipt ${receiptNo}`, reprint });
   };
 
   const themeClasses = {

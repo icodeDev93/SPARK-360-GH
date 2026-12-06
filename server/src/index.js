@@ -43,6 +43,11 @@ const server = http.createServer(async (req, res) => {
     if (error instanceof HttpError && (error.status < 500 || error.code)) {
       return send(req, res, error.status, { error: error.message, message: error.message, code: error.code });
     }
+    // A database rule written for people (raise exception ..., code P0001), e.g. "A cashier can
+    // work in only one shop". Shown as it is; every other database error stays hidden.
+    if (error && error.code === 'P0001' && typeof error.message === 'string' && error.message.length <= 300) {
+      return send(req, res, 400, { error: error.message, message: error.message, code: 'rule' });
+    }
     if (error instanceof HttpError) {
       console.error(`[api] ${req.method} ${url.pathname} failed:`, error.message);
       return send(req, res, error.status, { error: 'Something went wrong. Please try again.', message: 'Something went wrong. Please try again.' });

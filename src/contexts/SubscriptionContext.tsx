@@ -6,7 +6,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { subscriptionApi, type SubscriptionNotice } from '@/lib/subscription';
-import { setReadOnlyAudience, setReadOnlyReason } from '@/lib/readOnlyGate';
+import { setReadOnlyAudience, setReadOnlyReason, setSubscriptionExpired } from '@/lib/readOnlyGate';
 
 interface SubscriptionContextValue {
   notice: SubscriptionNotice | null;
@@ -57,6 +57,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const readOnly = notice?.business_writable === false;
   useEffect(() => {
     setReadOnlyReason(readOnly ? notice?.read_only_reason ?? 'subscription_ended' : null);
+    setSubscriptionExpired(notice?.state === 'due' || notice?.state === 'read_only');
   }, [notice, readOnly]);
 
   useEffect(() => {

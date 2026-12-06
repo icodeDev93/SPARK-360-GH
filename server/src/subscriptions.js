@@ -1,4 +1,4 @@
-// Subscription and support emails. The database queues them in billing.email_outbox (trial started,
+// Subscription and support emails. The database queues them in billing.email_outbox (launch trial, trial started,
 // payment sent, confirmed, declined, trial changed, support request, support reply); this sends
 // them. Reminders before and after a trial or paid period ends are worked out here, once per kind
 // per period (billing.reminders_sent).
@@ -52,6 +52,17 @@ async function buildOutboxEmail(row) {
         body: `${hi} your first business has been approved, so your ${esc(p.days)}-day free trial is now running until ${strong(date(p.trial_ends_at))}. Choose a plan any time from your Subscription page. Paying early doesn't cost you any trial days: your paid time starts when the trial ends.`,
         buttonLabel: 'View plans',
         url: subscriptionUrl(),
+      };
+    case 'launch_trial':
+      // Sent once to owners who were already using GeoStella when plans were introduced.
+      return {
+        to: [owner?.email],
+        subject: 'GeoStella plans are here, and your free trial has started',
+        heading: 'Your free trial has started',
+        body: `${hi} GeoStella now offers subscription plans. As a customer who was already with us, you get a free trial until ${strong(date(p.trial_ends_at))}, and everything keeps working exactly as it does today. Choose a plan any time from your Subscription page. Paying early doesn't cost you any trial days: your paid time starts when the trial ends.<br><br>You can also now message the GeoStella team directly from the app. Use the support button at the top of any page.`,
+        buttonLabel: 'View plans',
+        url: subscriptionUrl(),
+        note: 'Thank you for using GeoStella.',
       };
     case 'trial_changed':
       return {
