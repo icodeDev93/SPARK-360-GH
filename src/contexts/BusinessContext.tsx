@@ -21,6 +21,8 @@ export interface BusinessRecord {
   archivedAt: string | null;
   createdAt: string;
   businessType: BusinessType;
+  /** Switched on in Settings: shows the Deliveries page and the till's delivery option. */
+  offersDelivery: boolean;
 }
 
 /** Restaurant / Food, or Shop / General business. Chosen when the business is added. */
@@ -46,6 +48,8 @@ interface BusinessContextValue {
   createBusiness: (input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
   updateBusiness: (businessId: string, input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
   archiveBusiness: (businessId: string) => Promise<{ success: boolean; error?: string }>;
+  /** Owner only: switch deliveries on or off for a business. */
+  setBusinessDelivery: (businessId: string, enabled: boolean) => Promise<{ success: boolean; error?: string }>;
   /**
    * Whether this person may use the business list (and the "All businesses" way back): owners
    * always; staff only when they belong to 2 or more active businesses and are a manager in at least
@@ -79,6 +83,7 @@ type BusinessRow = {
   archived_at: string | null;
   created_at: string;
   business_type?: string | null;
+  offers_delivery?: boolean | null;
 };
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
@@ -98,6 +103,7 @@ const mapBusiness = (row: BusinessRow): BusinessRecord => ({
   archivedAt: row.archived_at,
   createdAt: row.created_at,
   businessType: row.business_type === 'restaurant' ? 'restaurant' : 'general',
+  offersDelivery: row.offers_delivery === true,
 });
 
 const cleanBusiness = (input: BusinessInput) => ({
@@ -330,6 +336,13 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     return { success: true };
   };
 
+  const setBusinessDelivery = async (businessId: string, enabled: boolean) => {
+    const { error } = await api.rpc('set_business_delivery', { p_business: businessId, p_enabled: enabled });
+    if (error) return { success: false, error: error.message };
+    await refreshBusinesses();
+    return { success: true };
+  };
+
   // Roles are per business, so look at every membership rather than the open business's role.
   const [managerBusinessIds, setManagerBusinessIds] = useState<string[] | null>(null);
   const userId = currentUser?.id;
@@ -378,6 +391,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
         createBusiness,
         updateBusiness,
         archiveBusiness,
+        setBusinessDelivery,
         canChooseBusiness,
       }}
     >

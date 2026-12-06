@@ -67,7 +67,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
               return (
               <div
                 key={product.itemId}
-                className="bg-white border border-slate-100 rounded-xl overflow-hidden hover:border-indigo-200 transition-all group"
+                className="bg-white border border-slate-100 rounded-xl overflow-hidden hover:border-indigo-200 transition-all group flex flex-col h-full"
               >
                 <div className="relative">
                   <div className="w-full h-32 bg-slate-50 overflow-hidden">
@@ -95,18 +95,18 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                     {madeToOrder ? 'Made to order' : `${product.currentStock} left`}
                   </span>
                 </div>
-                <div className="p-3">
+                <div className="p-3 flex flex-col flex-1">
                   <p className="text-slate-800 text-sm font-semibold leading-tight line-clamp-2 mb-1">{product.productName}</p>
                   <p className="text-slate-400 text-xs font-mono mb-1">{product.itemId}</p>
                   {!madeToOrder && (
                     <p className="text-slate-400 text-[11px] font-semibold mb-1">{formatPackStock(product)} · {product.currentStock} units</p>
                   )}
                   <p className="text-indigo-600 text-base font-bold font-mono">{settings.currencySymbol}{defaultPrice.toFixed(2)}</p>
-                  <p className="text-slate-400 text-[11px] font-semibold uppercase">{defaultLevel} SP</p>
+                  <p className="text-slate-400 text-[11px] font-semibold uppercase mb-2">{defaultLevel} SP</p>
                   <button
                     onClick={() => onAddToCart(buildCartItem(product, defaultLevel))}
                     disabled={(!madeToOrder && product.currentStock === 0) || !hasPrice}
-                    className="mt-2 w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
+                    className="mt-auto w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
                   >
                     <span className="w-3 h-3 flex items-center justify-center">
                       <i className="ri-add-line text-sm"></i>

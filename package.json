@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "type-check": "tsc --noEmit --project tsconfig.app.json",
-    "test": "node tests/security-boundaries.test.mjs",
+    "test": "node --test tests/security-boundaries.test.mjs tests/payroll-calc.test.mjs",
+    "test:payroll": "node --test tests/payroll-calc.test.mjs",
     "audit:security": "npm audit --omit=dev",
     "db:fresh": "node scripts/apply-fresh-schema.mjs"
   },

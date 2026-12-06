@@ -32,6 +32,8 @@ const CATEGORY_META: Record<LogCategory, { label: string; icon: string; color: s
   customers: { label: 'Customers',   icon: 'ri-group-line',              color: 'text-cyan-700',    bg: 'bg-cyan-100' },
   credit:    { label: 'Credit',      icon: 'ri-hand-coin-line',          color: 'text-purple-700',  bg: 'bg-purple-100' },
   'bank-deposit': { label: 'Bank Deposit', icon: 'ri-bank-card-line',     color: 'text-blue-700',    bg: 'bg-blue-100' },
+  deliveries: { label: 'Deliveries', icon: 'ri-e-bike-2-line',           color: 'text-lime-700',    bg: 'bg-lime-100' },
+  payroll:    { label: 'Payroll',    icon: 'ri-money-dollar-box-line',   color: 'text-teal-700',    bg: 'bg-teal-100' },
   purchases: { label: 'Purchases',   icon: 'ri-store-3-line',            color: 'text-teal-700',    bg: 'bg-teal-100' },
   suppliers: { label: 'Suppliers',   icon: 'ri-truck-line',              color: 'text-orange-700',  bg: 'bg-orange-100' },
   users:     { label: 'Users',       icon: 'ri-user-settings-line',      color: 'text-rose-700',    bg: 'bg-rose-100' },
@@ -53,7 +55,7 @@ const ACTION_META: Record<LogAction, { label: string; color: string; bg: string 
   print:    { label: 'Printed',   color: 'text-sky-700',     bg: 'bg-sky-100' },
 };
 
-const ALL_CATEGORIES: LogCategory[] = ['sales', 'inventory', 'expenses', 'customers', 'credit', 'bank-deposit', 'purchases', 'suppliers', 'users', 'settings', 'auth', 'reports'];
+const ALL_CATEGORIES: LogCategory[] = ['sales', 'inventory', 'expenses', 'customers', 'credit', 'bank-deposit', 'deliveries', 'payroll', 'purchases', 'suppliers', 'users', 'settings', 'auth', 'reports'];
 const ALL_ACTIONS: LogAction[] = ['create', 'edit', 'delete', 'login', 'logout', 'refund', 'complete', 'open', 'export', 'print'];
 
 /**

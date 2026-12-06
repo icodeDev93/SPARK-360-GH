@@ -58,3 +58,26 @@ test('existing users remain restricted to their creating owner', async () => {
   assert.match(migration, /This user belongs to a different owner/);
   assert.match(edgeFunction, /target\.account_owner_id !== actor\.id/);
 });
+
+test('payroll tables are locked to payroll users and never to attendants', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20261214120000_payroll.sql', import.meta.url), 'utf8');
+  const tables = ['payroll_settings', 'payroll_employees', 'payroll_employee_items', 'payroll_runs',
+    'payroll_run_lines', 'payroll_advances', 'payroll_advance_repayments'];
+  // the shared loops cover every payroll table: row security, read-only guard, realtime, rate limit
+  for (const table of tables) {
+    assert.match(sql, new RegExp(`'${table}'`), `${table} is in the shared trigger/RLS loops`);
+    const policies = [...sql.matchAll(new RegExp(`create policy \\w+ on public\\.${table} [^;]+;`, 'g'))].map((m) => m[0]);
+    assert.ok(policies.length > 0, `${table} has policies`);
+    for (const policy of policies) {
+      assert.match(policy, /public\.(can_use_payroll|is_payroll_owner)\(business_id\)/, `${table}: ${policy.slice(0, 60)}`);
+    }
+  }
+  assert.match(sql, /force row level security/);
+  assert.match(sql, /billing\.guard_business_write\(''business_id''\)/);
+  // attendants are excluded even when the permission is granted to them
+  assert.match(sql, /business_role_for\(p_business\) in \('owner', 'manager'\)/);
+  // people cannot create runs, advances or repayments directly
+  assert.doesNotMatch(sql, /grant [^;]*insert[^;]* on public\.payroll_runs /);
+  assert.doesNotMatch(sql, /grant [^;]*insert[^;]* on public\.payroll_advances /);
+  assert.match(sql, /Only the owner can change an employee''s pay\./);
+});

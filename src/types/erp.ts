@@ -218,3 +218,210 @@ export interface TopCustomer {
   totalPurchases: number;
   avatar: string;
 }
+
+// ─── Deliveries ───────────────────────────────────────────────────────────────
+
+/** pending = waiting to go out; on_the_way = the rider has left with it. */
+export type DeliveryStatus = 'pending' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
+
+/** Who takes it: one of the business's own riders, or an outside service (Bolt, Yango...). */
+export type DeliveryRiderType = 'own' | 'outside';
+
+export interface DeliveryInput {
+  invoiceNo: string;
+  receiptNo: string;
+  customerId: string | null;
+  customerName: string;
+  customerPhone: string;
+  address: string;
+  itemsSummary: string;
+  orderAmount: number;
+  deliveryFee: number;
+  riderType: DeliveryRiderType;
+  /** The rider picked from the Riders list, if any. Name, phone and service are copied too. */
+  riderId: string | null;
+  riderName: string;
+  riderPhone: string;
+  /** Number plate of the vehicle used. */
+  riderVehicle: string;
+  deliveryService: string;
+  status: DeliveryStatus;
+  notes: string;
+}
+
+export interface DeliveryRecord extends DeliveryInput {
+  deliveryId: string;
+  saleId: string | null;
+  sentAt: string | null;
+  deliveredAt: string | null;
+  closedAt: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A rider or outside service on the business's Riders list. */
+export interface DeliveryRider {
+  riderId: string;
+  riderType: DeliveryRiderType;
+  name: string;
+  phone: string;
+  /** Number plate, e.g. GR 1234-24. */
+  vehicleNumber: string;
+  serviceName: string;
+  active: boolean;
+  notes: string;
+  createdAt: string;
+}
+
+// ── Payroll ──────────────────────────────────────────────────────────────────
+// Field meanings and rules: specs/001-payroll/data-model.md
+
+export type PayrollPayType = 'monthly' | 'daily' | 'weekly';
+export type PayrollCycle = 'monthly' | 'weekly';
+export type PayRunStatus = 'draft' | 'approved' | 'paid' | 'cancelled';
+export type PayrollPaymentMethod = 'Cash' | 'MoMo' | 'Cheque' | 'Bank Transfer';
+
+export interface PayrollPayItem {
+  name: string;
+  amount: number;
+  kind?: string;
+  code?: 'ssnit' | 'paye';
+  advanceId?: string;
+}
+
+export interface PayrollPayeBand {
+  width: number | null;
+  rate: number;
+}
+
+export interface PayrollSettings {
+  payCycle: PayrollCycle;
+  payday: number;
+  ssnitEnabled: boolean;
+  ssnitEmployeeRate: number;
+  ssnitEmployerRate: number;
+  ssnitMonthlyCap: number;
+  payeEnabled: boolean;
+  payeBands: PayrollPayeBand[];
+  /** False until the owner saves settings for the first time. */
+  saved: boolean;
+}
+
+export interface PayrollEmployeeInput {
+  fullName: string;
+  phone: string;
+  jobTitle: string;
+  startDate: string | null;
+  payType: PayrollPayType;
+  payAmount: number;
+  paymentMethod: PayrollPaymentMethod;
+  momoNumber: string;
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  ssnitNumber: string;
+  ghanaCardNumber: string;
+  ssnitCovered: boolean;
+  payeCovered: boolean;
+  linkedUserId: string | null;
+  notes: string;
+}
+
+export interface PayrollEmployee extends PayrollEmployeeInput {
+  employeeId: string;
+  active: boolean;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PayrollEmployeeItem {
+  itemId: string;
+  employeeId: string;
+  kind: 'allowance' | 'deduction';
+  name: string;
+  amount: number;
+  active: boolean;
+}
+
+export interface PayRun {
+  runId: string;
+  label: string;
+  cycle: PayrollCycle;
+  periodStart: string;
+  periodEnd: string;
+  status: PayRunStatus;
+  statutory: {
+    ssnitEnabled: boolean;
+    ssnitEmployeeRate: number;
+    ssnitEmployerRate: number;
+    ssnitMonthlyCap: number;
+    payeEnabled: boolean;
+    payeBands: PayrollPayeBand[];
+  };
+  totalGross: number;
+  totalDeductions: number;
+  totalNet: number;
+  totalEmployerCost: number;
+  employeeCount: number;
+  notes: string;
+  createdByName: string;
+  approvedByName: string;
+  approvedAt: string | null;
+  paidAt: string | null;
+  paidByName: string;
+  cancelledByName: string;
+  cancelledAt: string | null;
+  cancelReason: string;
+  createdAt: string;
+}
+
+export interface PayRunLine {
+  lineId: string;
+  runId: string;
+  employeeId: string;
+  employeeName: string;
+  jobTitle: string;
+  payType: PayrollPayType;
+  rate: number;
+  units: number;
+  basePay: number;
+  earnings: PayrollPayItem[];
+  totalEarnings: number;
+  grossPay: number;
+  deductions: PayrollPayItem[];
+  ssnitEmployee: number;
+  paye: number;
+  totalDeductions: number;
+  netPay: number;
+  ssnitEmployer: number;
+  paymentStatus: 'unpaid' | 'paid';
+  paymentMethod: PayrollPaymentMethod;
+  paidOn: string | null;
+  expenseId: string | null;
+}
+
+export interface PayrollAdvance {
+  advanceId: string;
+  employeeId: string;
+  kind: 'advance' | 'loan';
+  amount: number;
+  givenOn: string;
+  plan: 'next_run' | 'per_run';
+  instalment: number | null;
+  repaid: number;
+  balance: number;
+  status: 'open' | 'repaid';
+  note: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface PayrollAdvanceRepayment {
+  repaymentId: string;
+  advanceId: string;
+  lineId: string;
+  amount: number;
+  createdAt: string;
+}

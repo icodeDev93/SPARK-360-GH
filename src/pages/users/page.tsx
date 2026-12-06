@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import type { UserRole, PermissionOverrides } from '@/hooks/useAuth';
-import { ROLE_LABELS, ALL_PERMISSIONS, useAuth } from '@/hooks/useAuth';
+import { ROLE_LABELS, ALL_PERMISSIONS, NEVER_FOR_CASHIER, useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { writeLog, diffFields } from '@/lib/activityLog';
@@ -765,7 +765,10 @@ export default function UsersPage() {
                 ) : (
                   <>
                     <div className="grid grid-cols-2 gap-2">
-                      {ALL_PERMISSIONS.map((perm) => {
+                      {ALL_PERMISSIONS
+                        // Payroll is never available to attendants.
+                        .filter((perm) => form.role !== 'cashier' || !NEVER_FOR_CASHIER.includes(perm.key))
+                        .map((perm) => {
                         const state = getPermState(perm.key);
                         const checked = state === 'role' || state === 'custom';
                         return (

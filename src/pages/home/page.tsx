@@ -3,6 +3,7 @@ import KpiCard from './components/KpiCard';
 import SalesChart from './components/SalesChart';
 import StockAlerts from './components/StockAlerts';
 import RecentTransactions from './components/RecentTransactions';
+import PayrollDue from './components/PayrollDue';
 import { useSalesLog } from '@/hooks/useSalesLog';
 import { useExpenses } from '@/hooks/useExpenses';
 import { useAuth } from '@/hooks/useAuth';
@@ -34,7 +35,7 @@ function calcCreditOutstanding(invoices: ReturnType<typeof useSalesLog>['invoice
 export default function DashboardPage() {
   const { invoices } = useSalesLog();
   const { expenses } = useExpenses();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
   const { items: inventoryItems } = useInventory();
 
   const isAttendant = currentUser?.role === 'cashier';
@@ -106,6 +107,8 @@ export default function DashboardPage() {
           <span className="text-xl font-bold font-mono whitespace-nowrap">{fmt(kpi.creditOutstanding)}</span>
         </Link>
       </div>
+
+      {!isAttendant && hasPermission('payroll') && <PayrollDue />}
 
       {/* Chart + Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-6">

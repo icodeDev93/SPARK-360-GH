@@ -27,16 +27,19 @@ export interface AuthUser {
 }
 
 const ADMIN_PERMISSIONS = [
-  'dashboard', 'pos', 'sales-history', 'customers', 'credit',
+  'dashboard', 'pos', 'deliveries', 'sales-history', 'customers', 'credit',
   'purchases', 'inventory', 'expenses', 'bank-deposit',
-  'stock-transfer', 'reports', 'settings', 'users', 'logs',
+  'stock-transfer', 'reports', 'payroll', 'settings', 'users', 'logs',
 ];
+
+/** Permissions attendants (cashiers) can never have, even if granted to them by mistake. */
+export const NEVER_FOR_CASHIER = ['payroll'];
 
 // Static fallback used while permissions load (and for display in users/page.tsx)
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   owner:   ADMIN_PERMISSIONS,
-  manager: ['dashboard', 'pos', 'sales-history', 'customers', 'credit', 'purchases', 'inventory', 'expenses', 'bank-deposit', 'stock-transfer', 'reports'],
-  cashier: ['pos', 'sales-history', 'customers', 'credit'],
+  manager: ['dashboard', 'pos', 'deliveries', 'sales-history', 'customers', 'credit', 'purchases', 'inventory', 'expenses', 'bank-deposit', 'stock-transfer', 'reports'],
+  cashier: ['pos', 'deliveries', 'sales-history', 'customers', 'credit'],
 };
 
 export const ROLE_LABELS: Record<UserRole, { label: string; color: string; bg: string }> = {
@@ -49,6 +52,7 @@ export const ROLE_LABELS: Record<UserRole, { label: string; color: string; bg: s
 export const ALL_PERMISSIONS = [
   { key: 'dashboard',     label: 'Dashboard',           icon: 'ri-dashboard-3-line' },
   { key: 'pos',           label: 'Sales (POS)',          icon: 'ri-shopping-cart-2-line' },
+  { key: 'deliveries',    label: 'Deliveries',           icon: 'ri-e-bike-2-line' },
   { key: 'sales-history', label: 'Sales History',        icon: 'ri-receipt-line' },
   { key: 'customers',     label: 'Customers',            icon: 'ri-group-line' },
   { key: 'credit',        label: 'Credit Invoices',      icon: 'ri-hand-coin-line' },
@@ -58,6 +62,7 @@ export const ALL_PERMISSIONS = [
   { key: 'bank-deposit',  label: 'Bank Deposit',         icon: 'ri-bank-card-line' },
   { key: 'stock-transfer', label: 'Stock Transfer',       icon: 'ri-arrow-left-right-line' },
   { key: 'reports',       label: 'Analytics & Reports',  icon: 'ri-pie-chart-2-line' },
+  { key: 'payroll',       label: 'Payroll',              icon: 'ri-money-dollar-box-line' },
   { key: 'users',         label: 'User Management',      icon: 'ri-user-settings-line' },
   { key: 'settings',      label: 'Settings',             icon: 'ri-settings-3-line' },
   { key: 'logs',          label: 'Activity Log',         icon: 'ri-file-list-3-line' },
@@ -385,6 +390,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hasPermission = (permission: string): boolean => {
     if (!currentUser) return false;
     if (currentUser.role === 'owner') return true;
+    if (currentUser.role === 'cashier' && NEVER_FOR_CASHIER.includes(permission)) return false;
     const { granted, revoked } = currentUser.permissionOverrides;
     if (revoked.includes(permission)) return false;
     if (granted.includes(permission)) return true;

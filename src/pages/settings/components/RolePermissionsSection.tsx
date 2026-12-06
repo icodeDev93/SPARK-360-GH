@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useAuth, ALL_PERMISSIONS, type DynamicPermissions } from '@/hooks/useAuth';
+import { useAuth, ALL_PERMISSIONS, NEVER_FOR_CASHIER, type DynamicPermissions } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
@@ -143,6 +143,24 @@ export default function RolePermissionsSection() {
       {/* Permission checkboxes */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
         {ALL_PERMISSIONS.map((perm) => {
+          if (activeRole === 'cashier' && NEVER_FOR_CASHIER.includes(perm.key)) {
+            return (
+              <div key={perm.key} className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-100 bg-slate-50 select-none" title="Not available for attendants">
+                <div className="w-5 h-5 flex-shrink-0 rounded flex items-center justify-center border-2 border-slate-200 bg-slate-100">
+                  <i className="ri-lock-line text-slate-400 text-[10px]"></i>
+                </div>
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <span className="w-8 h-8 flex items-center justify-center rounded-lg flex-shrink-0 bg-slate-100 text-slate-300">
+                    <i className={`${perm.icon} text-sm`}></i>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-slate-400">{perm.label}</span>
+                    <span className="block text-[11px] text-slate-400">Not available for attendants</span>
+                  </span>
+                </div>
+              </div>
+            );
+          }
           const checked = currentPerms.includes(perm.key);
           return (
             <label

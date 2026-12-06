@@ -12,7 +12,7 @@ export interface LogChange {
 
 export type LogCategory =
   | 'sales' | 'inventory' | 'expenses' | 'customers'
-  | 'credit' | 'bank-deposit' | 'purchases' | 'suppliers'
+  | 'credit' | 'bank-deposit' | 'purchases' | 'suppliers' | 'deliveries' | 'payroll'
   | 'users' | 'settings' | 'auth' | 'reports';
 
 export type LogAction =

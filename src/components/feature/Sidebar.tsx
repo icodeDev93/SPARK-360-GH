@@ -24,6 +24,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Sell',
     items: [
       { path: '/pos', label: 'Sales (POS)', icon: 'ri-shopping-cart-2-line', badge: 'Live', permission: 'pos' },
+      { path: '/deliveries', label: 'Deliveries', icon: 'ri-e-bike-2-line', permission: 'deliveries' },
       { path: '/sales-history', label: 'Sales History', icon: 'ri-receipt-line', permission: 'sales-history' },
       { path: '/customers', label: 'Customers', icon: 'ri-group-line', permission: 'customers' },
       { path: '/credit', label: 'Credit Invoices', icon: 'ri-hand-coin-line', permission: 'credit' },
@@ -36,6 +37,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { path: '/suppliers', label: 'Purchases & Supplies', icon: 'ri-store-3-line', permission: 'purchases' },
       { path: '/stock-transfer', label: 'Stock Transfer', icon: 'ri-arrow-left-right-line', permission: 'stock-transfer' },
       { path: '/expenses', label: 'Expenses', icon: 'ri-wallet-3-line', permission: 'expenses' },
+      { path: '/payroll', label: 'Payroll', icon: 'ri-money-dollar-box-line', permission: 'payroll' },
       { path: '/bank-deposit', label: 'Bank Deposit', icon: 'ri-bank-card-line', permission: 'bank-deposit' },
     ],
   },
@@ -58,6 +60,8 @@ export default function Sidebar() {
       ...group,
       items: group.items
         .filter((item) => !item.permission || hasPermission(item.permission))
+        // Deliveries only show once the business has switched them on in Settings.
+        .filter((item) => item.path !== '/deliveries' || activeBusiness?.offersDelivery === true)
         .map((item) => (isRestaurant && item.path === '/inventory'
           ? { ...item, label: 'Menu & Stock', icon: 'ri-restaurant-2-line' }
           : item)),

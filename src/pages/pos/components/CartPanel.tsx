@@ -6,7 +6,9 @@ import { useCustomers } from '@/hooks/useCustomers';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { calcLineItem, generateReceiptNo } from '@/services/salesService';
-import type { PaymentMethod, SalePriceLevel } from '@/types/erp';
+import type { DeliveryInput, PaymentMethod, SalePriceLevel } from '@/types/erp';
+import { createDelivery, EMPTY_DELIVERY, summarizeSaleItems } from '@/hooks/useDeliveries';
+import DeliveryFormModal from '@/pages/deliveries/components/DeliveryFormModal';
 import ReceiptModal from './ReceiptModal';
 import CustomerSelectModal from './CustomerSelectModal';
 import { writeLog } from '@/lib/activityLog';
@@ -29,6 +31,8 @@ const PAYMENT_METHODS: { key: PaymentMethod; label: string; icon: string }[] = [
 ];
 const CREDIT_METHOD = { key: 'Credit' as PaymentMethod, label: 'Credit Sale', icon: 'ri-hand-coin-line' };
 
+type SavedSale = { invoiceNo: string; receiptNo: string | null; customerName: string; isCreditSale: boolean };
+
 function productInitials(name: string) {
   return name
     .trim()
@@ -42,9 +46,9 @@ function productInitials(name: string) {
 export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRemove, onClear }: CartPanelProps) {
   const { settings } = useSettings();
   const { addInvoice } = useSalesLog();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
   const { customers, addCustomer } = useCustomers();
-  const { activeBusinessId } = useBusiness();
+  const { activeBusinessId, activeBusiness } = useBusiness();
   const { readOnly } = useSubscription();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [discount, setDiscount] = useState(0);
@@ -56,6 +60,16 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   const [creditInvoice, setCreditInvoice] = useState<{ invoiceNo: string; customerName: string; amount: number } | null>(null);
   const [processingSale, setProcessingSale] = useState(false);
   const [saleError, setSaleError] = useState('');
+  // Delivery: offered once the business has switched deliveries on and the person may record them.
+  const canDeliver = activeBusiness?.offersDelivery === true && hasPermission('deliveries');
+  const [isDelivery, setIsDelivery] = useState(false);
+  const [deliveryDraft, setDeliveryDraft] = useState<DeliveryInput | null>(null);
+  const [deliverySaving, setDeliverySaving] = useState(false);
+  const [deliveryError, setDeliveryError] = useState('');
+  const [deliveryNote, setDeliveryNote] = useState('');
+  // For a delivery sale: who it is for (picked before the delivery form), and the sale once saved.
+  const [pendingCustomer, setPendingCustomer] = useState<{ customerId: string | null; customerName: string } | null>(null);
+  const [savedDeliverySale, setSavedDeliverySale] = useState<SavedSale | null>(null);
 
   const taxRate    = settings.taxEnabled ? settings.taxRate / 100 : 0;
   const subtotal   = items.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -73,59 +87,93 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     if (items.length > 0) setShowCustomerModal(true);
   };
 
-  const handleCustomerConfirm = async (customerId: string | null, customerName: string) => {
-    if (processingSale) return;
-    setSaleError('');
+  /** Saves the sale itself (stock, invoice, log). Throws when it cannot be saved. */
+  const recordSale = async (customerId: string | null, customerName: string): Promise<SavedSale> => {
     const saleItems = items.map((item) =>
       calcLineItem(item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
     );
     const isCreditSale = paymentMethod === 'Credit';
     const nextReceiptNo = isCreditSale ? null : generateReceiptNo();
 
+    setReceiptCustomerName(customerName);
+    const invoice = await addInvoice({
+      receiptNo:    nextReceiptNo,
+      customerId:   customerId ?? 'walk-in',
+      customerName,
+      items:        saleItems,
+      subtotal,
+      taxAmount:    tax,
+      discountAmount: discountAmt,
+      totalAmount:  grandTotal,
+      paymentMethod,
+      cashier:      currentUser?.name ?? 'Unknown',
+      status:       isCreditSale ? 'credit' : 'completed',
+    });
+
+    window.dispatchEvent(new CustomEvent('bizzyapp:inventory-stock-adjusted', {
+      detail: {
+        businessId: activeBusinessId,
+        items: saleItems.map((item) => ({
+          productId: item.productId,
+          stockUnitsDeducted: item.stockUnitsDeducted,
+        })),
+      },
+    }));
+    if (nextReceiptNo) setReceiptNo(nextReceiptNo);
+
+    const saleDescription = isCreditSale
+      ? `Created credit invoice ${invoice.invoiceNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`
+      : `Completed sale ${nextReceiptNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} via ${paymentMethod} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`;
+    if (currentUser) {
+      writeLog(currentUser, {
+        category: isCreditSale ? 'credit' : 'sales', action: 'complete',
+        description: saleDescription,
+      });
+    }
+    return { invoiceNo: invoice.invoiceNo, receiptNo: nextReceiptNo, customerName, isCreditSale };
+  };
+
+  /** Shows the "payment complete" or "credit invoice" screen for a saved sale. */
+  const showSaleDone = (sale: SavedSale) => {
+    if (sale.isCreditSale) {
+      setCreditInvoice({ invoiceNo: sale.invoiceNo, customerName: sale.customerName, amount: grandTotal });
+    } else {
+      setShowPaymentComplete(true);
+    }
+  };
+
+  const handleCustomerConfirm = async (customerId: string | null, customerName: string) => {
+    if (processingSale) return;
+    setSaleError('');
+    setDeliveryNote('');
+
+    // Delivery sale: take the delivery details first. Nothing is saved until they are confirmed.
+    if (canDeliver && isDelivery) {
+      const customer = customerId ? customers.find((c) => c.customerId === customerId) : undefined;
+      const saleItems = items.map((item) =>
+        calcLineItem(item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
+      );
+      setPendingCustomer({ customerId, customerName });
+      setSavedDeliverySale(null);
+      setDeliveryError('');
+      setDeliveryDraft({
+        ...EMPTY_DELIVERY,
+        customerId: customer?.customerId ?? null,
+        customerName: customer ? customer.fullName : '',
+        customerPhone: customer?.phone ?? '',
+        address: customer?.address ?? '',
+        itemsSummary: summarizeSaleItems(saleItems),
+        orderAmount: grandTotal,
+      });
+      setShowCustomerModal(false);
+      return;
+    }
+
     try {
       setProcessingSale(true);
-      setReceiptCustomerName(customerName);
-      const invoice = await addInvoice({
-        receiptNo:    nextReceiptNo,
-        customerId:   customerId ?? 'walk-in',
-        customerName,
-        items:        saleItems,
-        subtotal,
-        taxAmount:    tax,
-        discountAmount: discountAmt,
-        totalAmount:  grandTotal,
-        paymentMethod,
-        cashier:      currentUser?.name ?? 'Unknown',
-        status:       isCreditSale ? 'credit' : 'completed',
-      });
-
+      const sale = await recordSale(customerId, customerName);
       setShowCustomerModal(false);
-      window.dispatchEvent(new CustomEvent('bizzyapp:inventory-stock-adjusted', {
-        detail: {
-          businessId: activeBusinessId,
-          items: saleItems.map((item) => ({
-            productId: item.productId,
-            stockUnitsDeducted: item.stockUnitsDeducted,
-          })),
-        },
-      }));
-      if (nextReceiptNo) setReceiptNo(nextReceiptNo);
-
-      const saleDescription = isCreditSale
-        ? `Created credit invoice ${invoice.invoiceNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`
-        : `Completed sale ${nextReceiptNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} via ${paymentMethod} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`;
-      if (currentUser) {
-        writeLog(currentUser, {
-          category: isCreditSale ? 'credit' : 'sales', action: 'complete',
-          description: saleDescription,
-        });
-      }
-
-      if (isCreditSale) {
-        setCreditInvoice({ invoiceNo: invoice.invoiceNo, customerName, amount: grandTotal });
-      } else {
-        setShowPaymentComplete(true);
-      }
+      showSaleDone(sale);
     } catch (error) {
       console.error(error);
       setSaleError(friendlyErrorMessage(error, 'Sale could not be saved. Please try again.'));
@@ -134,7 +182,62 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     }
   };
 
+  const handleSaveDelivery = async (input: DeliveryInput) => {
+    if (!activeBusinessId || deliverySaving || !pendingCustomer) return;
+    setDeliverySaving(true);
+    setDeliveryError('');
+
+    // 1. Save the sale, unless an earlier attempt already saved it (then only the delivery is retried).
+    let sale = savedDeliverySale;
+    if (!sale) {
+      try {
+        sale = await recordSale(pendingCustomer.customerId, pendingCustomer.customerName);
+        setSavedDeliverySale(sale);
+      } catch (error) {
+        console.error(error);
+        setDeliveryError(friendlyErrorMessage(error, 'Sale could not be saved. Please try again.'));
+        setDeliverySaving(false);
+        return;
+      }
+    }
+
+    // 2. Save the delivery against that sale.
+    try {
+      const saved = await createDelivery(activeBusinessId, { ...input, invoiceNo: sale.invoiceNo, receiptNo: sale.receiptNo ?? '' });
+      if (currentUser) {
+        writeLog(currentUser, {
+          category: 'deliveries', action: 'create',
+          description: `Recorded delivery ${saved.receiptNo || saved.invoiceNo} for ${saved.customerName} to ${saved.address}`
+            + (saved.status === 'on_the_way' ? `, sent out with ${saved.riderName || saved.deliveryService}` : ''),
+        });
+      }
+      setDeliveryNote(saved.status === 'on_the_way' ? 'Delivery recorded and sent out.' : 'Delivery recorded. Send it out from the Deliveries page.');
+      setDeliveryDraft(null);
+      setPendingCustomer(null);
+      setSavedDeliverySale(null);
+      showSaleDone(sale);
+    } catch (error) {
+      setDeliveryError(friendlyErrorMessage(error, 'The sale is saved, but the delivery could not be saved. Please try again.'));
+    } finally {
+      setDeliverySaving(false);
+    }
+  };
+
+  const closeDeliveryForm = () => {
+    if (deliverySaving) return;
+    setDeliveryDraft(null);
+    setPendingCustomer(null);
+    if (savedDeliverySale) {
+      // The sale went through but the delivery did not: finish the sale without it.
+      setDeliveryNote('Delivery not recorded. You can add it from the Deliveries page.');
+      showSaleDone(savedDeliverySale);
+      setSavedDeliverySale(null);
+    }
+    // Otherwise nothing was saved: back to the cart, which is unchanged.
+  };
+
   const handleNewSale = () => {
+    setIsDelivery(false);
     setShowPaymentComplete(false);
     setShowReceipt(false);
     onClear();
@@ -143,6 +246,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   };
 
   const handleCloseReceipt = () => {
+    setIsDelivery(false);
     setShowReceipt(false);
     setShowPaymentComplete(false);
     onClear();
@@ -156,6 +260,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   };
 
   const handleCloseCreditInvoice = () => {
+    setIsDelivery(false);
     setCreditInvoice(null);
     onClear();
     setDiscount(0);
@@ -166,7 +271,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     <>
       <div className="flex flex-col h-full min-w-0 bg-white border-l border-slate-100">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div className="flex-shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div>
             <h2 className="text-slate-800 font-bold text-base">Current Sale</h2>
             <p className="text-slate-400 text-xs">{items.length} item{items.length !== 1 ? 's' : ''} in cart</p>
@@ -181,8 +286,10 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
           )}
         </div>
 
+        {/* Items and checkout options scroll together; Complete Sale stays pinned below */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
         {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        <div className="px-4 py-3 space-y-3">
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 text-slate-300">
               <span className="w-12 h-12 flex items-center justify-center text-4xl mb-2">
@@ -286,6 +393,26 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             </div>
           </div>
 
+          {canDeliver && (
+            <button
+              type="button"
+              onClick={() => setIsDelivery((v) => !v)}
+              aria-pressed={isDelivery}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                isDelivery ? 'bg-indigo-50 border-indigo-300' : 'bg-white border-slate-200 hover:border-indigo-300'
+              }`}
+            >
+              <i className={`ri-e-bike-2-line text-lg ${isDelivery ? 'text-indigo-600' : 'text-slate-400'}`}></i>
+              <span className="flex-1 min-w-0">
+                <span className={`block text-sm font-semibold ${isDelivery ? 'text-indigo-700' : 'text-slate-700'}`}>Delivery</span>
+                <span className="block text-xs text-slate-400 truncate">{isDelivery ? 'You\'ll add the address after the sale' : 'Customer wants it delivered'}</span>
+              </span>
+              <span className={`relative w-9 h-5 flex-shrink-0 rounded-full transition-colors ${isDelivery ? 'bg-indigo-600' : 'bg-slate-200'}`}>
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${isDelivery ? 'left-[18px]' : 'left-0.5'}`}></span>
+              </span>
+            </button>
+          )}
+
           {/* Payment Method */}
           <div className="space-y-1.5">
             <div className="grid grid-cols-4 gap-1.5 min-w-0">
@@ -322,8 +449,11 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
               )}
             </button>
           </div>
+        </div>
+        </div>
 
-          {/* Complete Sale */}
+        {/* Complete Sale */}
+        <div className="flex-shrink-0 border-t border-slate-100 px-5 py-3 bg-white">
           <button
             onClick={handleCompleteSale}
             disabled={items.length === 0 || processingSale || readOnly}
@@ -403,6 +533,12 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 </div>
               </div>
 
+              {deliveryNote && (
+                <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-indigo-600 -mt-2 mb-5">
+                  <i className="ri-e-bike-2-line"></i>{deliveryNote}
+                </p>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -475,6 +611,11 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <span className="font-mono font-bold text-violet-600">{settings.currencySymbol}{creditInvoice.amount.toFixed(2)}</span>
               </div>
             </div>
+            {deliveryNote && (
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 mb-4">
+                <i className="ri-e-bike-2-line"></i>{deliveryNote}
+              </p>
+            )}
             <button
               onClick={handleCloseCreditInvoice}
               className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer transition-all"
@@ -483,6 +624,24 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             </button>
           </div>
         </div>
+      )}
+
+      {deliveryDraft && (
+        <DeliveryFormModal
+          mode="new"
+          initial={deliveryDraft}
+          currencySymbol={settings.currencySymbol}
+          saving={deliverySaving}
+          error={deliveryError}
+          onSave={handleSaveDelivery}
+          onClose={closeDeliveryForm}
+          customers={customers}
+          closeLabel={savedDeliverySale ? 'Finish without delivery' : 'Back to cart'}
+          submitLabel={savedDeliverySale ? 'Save delivery' : 'Save delivery & complete sale'}
+          subtitle={savedDeliverySale
+            ? `Sale ${savedDeliverySale.receiptNo || savedDeliverySale.invoiceNo} is saved. Only the delivery is left.`
+            : `${settings.currencySymbol}${grandTotal.toFixed(2)} · the sale is saved together with these details`}
+        />
       )}
     </>
   );

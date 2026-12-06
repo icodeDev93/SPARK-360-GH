@@ -16,6 +16,8 @@ const pageTitles: Record<string, string> = {
   '/': 'Dashboard',
   '/pos': 'Sales (POS)',
   '/sales-history': 'Sales History',
+  '/deliveries': 'Deliveries',
+  '/payroll': 'Payroll',
   '/customers': 'Customers',
   '/credit': 'Credit Invoices',
   '/suppliers': 'Purchases & Supplies',

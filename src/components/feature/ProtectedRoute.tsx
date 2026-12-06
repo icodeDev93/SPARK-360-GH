@@ -6,11 +6,13 @@ import { useBusiness } from '@/contexts/BusinessContext';
 const PERMISSION_HOME: Record<string, string> = {
   dashboard: '/',
   pos: '/pos',
+  deliveries: '/deliveries',
   customers: '/customers',
   credit: '/credit',
   purchases: '/purchases',
   inventory: '/inventory',
   expenses: '/expenses',
+  payroll: '/payroll',
   'bank-deposit': '/bank-deposit',
   reports: '/reports',
   settings: '/settings',
