@@ -1,20 +1,9 @@
-import { useId, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
+import { GeoStellaMark } from '@/components/brand/GeoStellaLogo';
 
+/** The GeoStella app icon (white mark on a blue tile). */
 export function BrandMark({ className = 'w-10 h-10' }: { className?: string }) {
-  const gradientId = `geostella-mark-${useId().replace(/:/g, '')}`;
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="rgb(var(--brand-500))" />
-          <stop offset="1" stopColor="rgb(var(--brand-700))" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill={`url(#${gradientId})`} />
-      <path d="M18 45h28M21 45V25l11-7 11 7v20M27 45V33h10v12" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M25 25h6M39 25h1" stroke="rgb(var(--brand-200))" strokeWidth="4" strokeLinecap="round" />
-    </svg>
-  );
+  return <GeoStellaMark className={className} variant="tile" />;
 }
 
 const FEATURES = [

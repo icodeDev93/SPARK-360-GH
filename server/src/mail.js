@@ -18,7 +18,7 @@ function layout({ title, heading, body, buttonLabel, url, note, footer }) {
 <body style="margin:0;padding:0;background:#f5f6f9;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#1e293b;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f9;padding:32px 16px;"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e5eb;border-radius:16px;overflow:hidden;">
-<tr><td style="background:#2656de;padding:22px 28px;"><span style="color:#ffffff;font-size:18px;font-weight:700;">GeoStella</span><span style="color:#c1d4fe;font-size:13px;"> &nbsp;Business Management System</span></td></tr>
+<tr><td style="background:#2656de;padding:18px 28px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;vertical-align:middle;"><img src="${config.publicUrl}/brand/geostella-email-mark.png" width="40" height="40" alt="" style="display:block;border:0;"></td><td style="vertical-align:middle;"><span style="color:#ffffff;font-size:18px;font-weight:700;">GeoStella</span><span style="color:#c1d4fe;font-size:13px;"> &nbsp;Business Management System</span></td></tr></table></td></tr>
 <tr><td style="padding:32px 28px 8px;">
 <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#111827;">${heading}</h1>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#485468;">${body}</p>

@@ -18,6 +18,9 @@ export default defineConfig({
     alias: {
       '@': resolve(rootDir, './src'),
     },
+    // Components shared from the main app (../src) must use the admin console's own React,
+    // or there are two copies of React and hooks fail.
+    dedupe: ['react', 'react-dom'],
   },
   server: {
     host: '127.0.0.1',
