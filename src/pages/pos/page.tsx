@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Sidebar from '@/components/feature/Sidebar';
 import Topbar from '@/components/feature/Topbar';
+import SubscriptionBanner from '@/components/feature/SubscriptionBanner';
 import ProductGrid from './components/ProductGrid';
 import CartPanel from './components/CartPanel';
 import { applyPriceLevel, maxQtyForCartItem, type CartItem } from './pricing';
@@ -43,7 +44,9 @@ export default function POSPage() {
       <Sidebar />
       <div className={`flex flex-col h-full min-w-0 transition-[margin] duration-200 ${isCollapsed ? 'lg:ml-[76px]' : 'lg:ml-64'}`}>
         <Topbar />
-        <div className="pt-16 flex flex-1 h-screen overflow-hidden min-w-0">
+        <div className="pt-16 flex flex-col flex-1 h-screen overflow-hidden min-w-0">
+        <SubscriptionBanner scope="app" className="mx-3 mt-3 lg:mx-4" />
+        <div className="flex flex-1 min-h-0 overflow-hidden min-w-0">
           {/* Product Browser */}
           <div className={`min-w-0 overflow-hidden flex-col border-r border-slate-100 bg-slate-50 ${showCart ? 'hidden' : 'flex'} lg:flex flex-1`}>
             <ProductGrid onAddToCart={handleAddToCart} />
@@ -58,6 +61,7 @@ export default function POSPage() {
               onClear={handleClear}
             />
           </div>
+        </div>
         </div>
       </div>
 

@@ -8,7 +8,7 @@ import { useExpenses } from '@/hooks/useExpenses';
 import ExpenseForm from './components/ExpenseForm';
 import type { ExpenseRecord, ExpensePaymentMethod } from '@/types/erp';
 import { useAuth } from '@/hooks/useAuth';
-import { writeLog, diffFields } from '@/lib/activityLog';
+import { writeLog, diffFields, logDate } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import {
   dateRangeLabel,
@@ -226,19 +226,19 @@ export default function ExpensesPage() {
         editTarget as unknown as Record<string, unknown>,
         data as unknown as Record<string, unknown>,
         { description: 'Description', category: 'Category', amountGHS: 'Amount', paidBy: 'Paid By', date: 'Date', notes: 'Notes' },
-        { amountGHS: (v) => `₵${Number(v).toFixed(2)}` },
+        { amountGHS: (v) => `₵${Number(v).toFixed(2)}`, date: (v) => logDate(String(v ?? '')) },
       );
       await updateExpense(editTarget.expenseId, data);
       if (currentUser) writeLog(currentUser, {
         category: 'expenses', action: 'edit',
-        description: `Edited expense "${data.description}" (${data.category})`,
+        description: `Edited expense "${data.description}" (${data.category}), dated ${logDate(data.date)}`,
         changes,
       });
     } else {
       await addExpense(data);
       if (currentUser) writeLog(currentUser, {
         category: 'expenses', action: 'create',
-        description: `Added expense "${data.description}" — ${data.category}, ₵${data.amountGHS.toFixed(2)} via ${data.paidBy}`,
+        description: `Added expense "${data.description}" — ${data.category}, ₵${data.amountGHS.toFixed(2)} via ${data.paidBy}, dated ${logDate(data.date)}`,
       });
     }
     showFeedback({
@@ -663,7 +663,7 @@ export default function ExpensesPage() {
                 deleteExpense(deleteTarget);
                 if (currentUser && target) writeLog(currentUser, {
                   category: 'expenses', action: 'delete',
-                  description: `Deleted expense "${target.description}" — ${target.category}, ₵${target.amountGHS.toFixed(2)}`,
+                  description: `Deleted expense "${target.description}" — ${target.category}, ₵${target.amountGHS.toFixed(2)}, dated ${logDate(target.date)}`,
                 });
                 setDeleteTarget(null);
                 showFeedback({

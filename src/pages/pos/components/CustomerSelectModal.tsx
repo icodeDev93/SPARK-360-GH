@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Customer, CustomerStatus, PaymentMethod } from '@/types/erp';
 import { sanitizeText, sanitizeMultiline } from '@/lib/sanitize';
+import { friendlyErrorMessage } from '@/lib/appErrors';
 
 type Step = 'select' | 'phone' | 'found' | 'not_found' | 'add_form';
 
@@ -94,7 +95,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
       await onComplete(saved.customerId, saved.fullName);
     } catch (error) {
       console.error(error);
-      setFormError(error instanceof Error ? error.message : 'Customer or sale could not be saved. Please try again.');
+      setFormError(friendlyErrorMessage(error, 'Customer or sale could not be saved. Please try again.'));
     } finally {
       setSaving(false);
     }

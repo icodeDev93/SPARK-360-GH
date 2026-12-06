@@ -39,13 +39,14 @@ export function useStockAlerts() {
       }
       const { data: items, error } = await api
         .from('inventory')
-        .select('product_code, product_name, category_name, current_stock, reorder_level, image_url')
+        .select('product_code, product_name, category_name, current_stock, reorder_level, image_url, track_stock')
         .eq('business_id', activeBusinessId);
 
       if (error) return;
 
       const alerts: StockAlertItem[] = (items ?? [])
-        .filter((i) => i.current_stock <= i.reorder_level)
+        // Made-to-order dishes have no stock to run low on.
+        .filter((i) => i.track_stock !== false && i.current_stock <= i.reorder_level)
         .map((i) => ({
           id: i.product_code, name: i.product_name, productCode: i.product_code,
           category: i.category_name ?? '', stock: i.current_stock,

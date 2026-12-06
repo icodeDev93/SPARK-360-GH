@@ -21,3 +21,7 @@ out-*/
 admin-console/out/
 admin-console/out-*/
 .release-*/
+
+# Leftover desktop-app build files and promo video output
+src-tauri/
+brag-output/

@@ -5,6 +5,8 @@ import BulkActionBar from '@/components/ui/BulkActionBar';
 
 const PAGE_SIZE = 20;
 import ItemDrawer from './components/ItemDrawer';
+import FoodPanel from './components/FoodPanel';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { useInventory } from '@/hooks/useInventory';
 import { useSuppliers } from '@/hooks/useSuppliers';
 import type { InventoryItem } from '@/types/erp';
@@ -68,7 +70,10 @@ export default function InventoryPage() {
   const { suppliers } = useSuppliers();
   const { currentUser } = useAuth();
   const { showFeedback } = useFeedbackModal();
-  const [pageTab, setPageTab] = useState<'items' | 'categories'>('items');
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  const [pageTab, setPageTab] = useState<'items' | 'categories' | 'food'>('items');
+  useEffect(() => { if (!isRestaurant) setPageTab((tab) => (tab === 'food' ? 'items' : tab)); }, [isRestaurant]);
 
   // ── Categories ──────────────────────────────────────────────────────────────
   const [catModal, setCatModal] = useState<{ mode: 'add' | 'edit'; value: string; original: string } | null>(null);
@@ -170,14 +175,20 @@ export default function InventoryPage() {
 
   const handleSave = async (item: InventoryItem) => {
     const isEdit = !!editItem;
-    await saveItem(item);
+    // Only send stock if the person changed it (or the pack size, which changes how stock is split).
+    const stockUntouched = !!editItem
+      && item.currentStock === editItem.currentStock
+      && item.wholesaleQuantity === editItem.wholesaleQuantity
+      && item.singleQuantity === editItem.singleQuantity
+      && item.quantityPerBox === editItem.quantityPerBox;
+    await saveItem(item, { keepStock: stockUntouched });
     if (currentUser) {
       if (isEdit) {
         const changes = diffFields(
           editItem as unknown as Record<string, unknown>,
           item as unknown as Record<string, unknown>,
-          { productName: 'Product Name', category: 'Category', supplier: 'Supplier', costPrice: 'Cost Price', sellingPrice: 'Selling Price', currentStock: 'Stock Qty', reorderLevel: 'Reorder Level' },
-          { costPrice: GHS, sellingPrice: GHS },
+          { productName: 'Product Name', category: 'Category', supplier: 'Supplier', costPrice: 'Cost Price', sellingPrice: 'Selling Price', currentStock: 'Stock Qty', reorderLevel: 'Reorder Level', itemKind: 'Kind of item' },
+          { costPrice: GHS, sellingPrice: GHS, itemKind: (v) => (v === 'batch' ? 'Food cooked in batches' : v === 'made' ? 'Food made to order' : 'Drink or packaged item') },
         );
         writeLog(currentUser, {
           category: 'inventory', action: 'edit',
@@ -266,7 +277,7 @@ export default function InventoryPage() {
     <AppLayout>
       {/* Page Tabs */}
       <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 w-fit mb-6">
-        {(['items', 'categories'] as const).map((t) => (
+        {(isRestaurant ? (['items', 'categories', 'food'] as const) : (['items', 'categories'] as const)).map((t) => (
           <button
             key={t}
             onClick={() => setPageTab(t)}
@@ -274,10 +285,12 @@ export default function InventoryPage() {
               pageTab === t ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            {t === 'items' ? `Items (${items.length})` : `Categories (${categories.length})`}
+            {t === 'items' ? `Items (${items.length})` : t === 'categories' ? `Categories (${categories.length})` : 'Cooked food'}
           </button>
         ))}
       </div>
+
+      {pageTab === 'food' && isRestaurant && <FoodPanel items={items} />}
 
       {/* ── ITEMS TAB ─────────────────────────────────────────────────────────── */}
       {pageTab === 'items' && (
@@ -434,6 +447,11 @@ export default function InventoryPage() {
                           <span className="text-slate-800 text-sm font-semibold block max-w-[180px] truncate" title={item.productName}>
                             {item.productName}
                           </span>
+                          {isRestaurant && item.itemKind && item.itemKind !== 'goods' && (
+                            <span className="mt-0.5 inline-block text-[10px] font-bold uppercase tracking-wide text-sky-700">
+                              {item.itemKind === 'batch' ? 'Batch-cooked' : 'Made to order'}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3.5"><span className="text-slate-400 text-xs font-mono">{item.itemId}</span></td>
                         <td className="px-4 py-3.5">
@@ -445,12 +463,16 @@ export default function InventoryPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3.5">
+                          {item.trackStock === false ? (
+                            <span className="text-xs font-semibold text-sky-700">Not counted</span>
+                          ) : (
                           <div className="space-y-1">
                             <StockBar current={item.currentStock} reorder={item.reorderLevel} />
                             <p className="text-[11px] text-slate-400 font-semibold whitespace-nowrap">
                               {formatPackStock(item)}
                             </p>
                           </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-600 text-sm font-mono">{item.wholesaleQuantity}</span></td>
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-600 text-sm font-mono">{item.singleQuantity}</span></td>
@@ -458,14 +480,16 @@ export default function InventoryPage() {
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-800 text-sm font-bold font-mono">{item.currentStock}</span></td>
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-600 text-sm font-mono">{item.stockLimit}</span></td>
                         <td className="px-4 py-3.5">
-                          <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${
-                            item.stockStatus === 'OK'
+                          <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${
+                            item.trackStock === false
+                              ? 'bg-sky-50 text-sky-700'
+                              : item.stockStatus === 'OK'
                               ? 'bg-emerald-50 text-emerald-600'
                               : item.stockStatus === 'LOW'
                                 ? 'bg-amber-50 text-amber-600'
                                 : 'bg-red-50 text-red-500'
                           }`}>
-                            {item.stockStatus}
+                            {item.trackStock === false ? 'MADE TO ORDER' : item.stockStatus}
                           </span>
                         </td>
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-600 text-sm font-mono">{formatCurrency(item.wholesaleCostPrice)}</span></td>
@@ -749,6 +773,8 @@ export default function InventoryPage() {
         item={editItem}
         categories={categories}
         suppliers={supplierNames}
+        existingCodes={items.map((i) => i.itemId)}
+        onAddCategory={addCategory}
         onClose={() => { setDrawerOpen(false); setEditItem(null); }}
         onSave={handleSave}
       />

@@ -5,6 +5,7 @@ import { sanitizeText, sanitizeMultiline } from '@/lib/sanitize';
 import { UPLOAD_LIMITS, validateUploadFile } from '@/lib/uploadLimits';
 import { removeUploadedFile, uploadPublicFile, type UploadedFile } from '@/lib/storageUpload';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { friendlyErrorMessage } from '@/lib/appErrors';
 
 interface Props {
   initial?: ExpenseRecord;
@@ -95,7 +96,7 @@ export default function ExpenseForm({ initial, categories, onSave, onClose }: Pr
       await removeUploadedFile(uploadedProof);
       setErrors((prev) => ({
         ...prev,
-        proof: error instanceof Error ? error.message : 'Proof upload failed. Please try again.',
+        proof: friendlyErrorMessage(error, 'Proof upload failed. Please try again.'),
       }));
     } finally {
       setUploading(false);

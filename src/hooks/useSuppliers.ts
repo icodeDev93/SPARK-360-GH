@@ -238,8 +238,9 @@ export function useSuppliers() {
     }
   };
 
-  const addOrder = async (data: Omit<PurchaseOrder, 'id'>) => {
-    if (!activeBusinessId) return;
+  /** Saves a purchase order; returns its number (e.g. PUR1733…) for the Activity Log. */
+  const addOrder = async (data: Omit<PurchaseOrder, 'id'>): Promise<string | undefined> => {
+    if (!activeBusinessId) return undefined;
     const cleanData = cleanOrder(data);
     const newOrder: PurchaseOrder = { ...cleanData, id: `PUR${Date.now()}` };
     const nextOrders = [newOrder, ...orders];
@@ -270,6 +271,7 @@ export function useSuppliers() {
       saveLocalCollection('purchases', syncedOrders);
       saveLocalCollection('suppliers', syncedSuppliers);
     }
+    return newOrder.id;
   };
 
   const deleteOrder = async (id: string) => {

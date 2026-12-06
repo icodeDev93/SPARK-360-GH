@@ -1,5 +1,7 @@
 import { printHtml } from '@/lib/printDocument';
-import { ACTIVE_BUSINESS_KEY } from '@/lib/businessScope';
+import { downloadsAllowed } from '@/lib/readOnlyGate';
+import { getStoredActiveBusinessId } from '@/lib/businessScope';
+import { logActivity } from '@/lib/activityLog';
 
 export type ExportColumn<T> = {
   header: string;
@@ -52,7 +54,7 @@ export function formatExportDate(iso: string | null | undefined): string {
 
 export function getStoredExportBusinessDetails(): ExportBusinessDetails {
   if (typeof window === 'undefined') return {};
-  const activeBusinessId = localStorage.getItem(ACTIVE_BUSINESS_KEY);
+  const activeBusinessId = getStoredActiveBusinessId();
   if (!activeBusinessId) return {};
 
   for (let index = 0; index < localStorage.length; index += 1) {
@@ -129,7 +131,8 @@ function escapeHtml(value: unknown): string {
     .replace(/>/g, '&gt;');
 }
 
-export function exportRowsCsv<T>({ filename, columns, rows, totals }: ExportOptions<T>): void {
+export function exportRowsCsv<T>({ title, filename, subtitle, columns, rows, totals }: ExportOptions<T>): void {
+  if (!downloadsAllowed()) return;
   const business = getStoredExportBusinessDetails();
   const businessRows = [
     ['Business Name', businessName(business)],
@@ -162,6 +165,13 @@ export function exportRowsCsv<T>({ filename, columns, rows, totals }: ExportOpti
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  logActivity({ category: 'reports', action: 'export', description: `Exported ${exportLabel(title, filename, subtitle)} as CSV, ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}` });
+}
+
+/** "Sales History (1 Dec 2026 - 5 Dec 2026)" style label for the Activity Log. */
+function exportLabel(title: string | undefined, filename: string, subtitle?: string) {
+  const name = cleanExportText(title || filename.replace(/[-_]+/g, ' '));
+  return subtitle ? `${name} (${cleanExportText(subtitle)})` : name;
 }
 
 export function exportRowsPdf<T>({ title, filename, subtitle, columns, rows, totals }: ExportOptions<T>): void {
@@ -230,7 +240,11 @@ export function exportRowsPdf<T>({ title, filename, subtitle, columns, rows, tot
           <span>${escapeHtml(title)}</span>
         </div>
       </body>
-    </html>`, { title: filename, windowFeatures: 'width=1100,height=820' });
+    </html>`, {
+    title: filename,
+    windowFeatures: 'width=1100,height=820',
+    activity: `Exported ${exportLabel(title, filename, subtitle)} as PDF, ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`,
+  });
 }
 
 export function dateRangeLabel(startDate: string, endDate: string): string {

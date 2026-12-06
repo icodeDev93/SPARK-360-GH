@@ -6,6 +6,8 @@ import type { PlatformAdminRow } from '@/types';
 export function Sidebar({
   page,
   pendingCount,
+  paymentsCount = 0,
+  supportCount = 0,
   email,
   admin,
   onNavigate,
@@ -13,6 +15,8 @@ export function Sidebar({
 }: {
   page: PageKey;
   pendingCount: number;
+  paymentsCount?: number;
+  supportCount?: number;
   email: string;
   admin: PlatformAdminRow | null;
   onNavigate: (page: PageKey) => void;
@@ -41,7 +45,8 @@ export function Sidebar({
       <nav className="relative flex-1 space-y-1 px-3 py-3" aria-label="Admin">
         {navItems.map((item) => {
           const active = page === item.key;
-          const showCount = item.key === 'approvals' && pendingCount > 0;
+          const count = item.key === 'approvals' ? pendingCount : item.key === 'subscriptions' ? paymentsCount : item.key === 'support' ? supportCount : 0;
+          const showCount = count > 0;
           return (
             <button
               key={item.key}
@@ -52,8 +57,8 @@ export function Sidebar({
               <i className={cls(item.icon, 'text-[18px]', active ? 'text-indigo-300' : 'text-slate-400')} aria-hidden="true" />
               <span className="flex-1">{item.label}</span>
               {showCount && (
-                <span className="tabular min-w-[22px] rounded-md bg-amber-400 px-1.5 py-0.5 text-center text-[11px] font-bold text-amber-950" aria-label={`${pendingCount} pending`}>
-                  {pendingCount}
+                <span className="tabular min-w-[22px] rounded-md bg-amber-400 px-1.5 py-0.5 text-center text-[11px] font-bold text-amber-950" aria-label={`${count} waiting`}>
+                  {count}
                 </span>
               )}
             </button>

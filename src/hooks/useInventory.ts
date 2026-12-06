@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { logActivity } from '@/lib/activityLog';
 import type { InventoryItem } from '@/types/erp';
 import { enrichInventoryItem } from '@/services/inventoryService';
 import { api } from '@/lib/api';
@@ -19,6 +20,8 @@ type Row = {
   quantity_per_box?: number | null; stock_limit?: number | null;
   description?: string | null; price_levels?: { label: string; price: number }[] | null;
   created_at?: string | null; updated_at?: string | null;
+  track_stock?: boolean | null;
+  item_kind?: string | null;
 };
 
 const toItem = (r: Row): InventoryItem => enrichInventoryItem({
@@ -39,6 +42,8 @@ const toItem = (r: Row): InventoryItem => enrichInventoryItem({
   priceLevels: r.price_levels ?? [],
   currentStock: r.current_stock, reorderLevel: r.reorder_level,
   expiryDate: r.expiry_date ?? '', image: r.image_url ?? '',
+  trackStock: r.track_stock !== false,
+  itemKind: r.item_kind === 'batch' || r.item_kind === 'made' ? r.item_kind : (r.track_stock === false ? 'made' : 'goods'),
   createdAt: r.created_at ?? '',
   updatedAt: r.updated_at ?? '',
 } as InventoryItem);
@@ -82,7 +87,14 @@ const toRow = (item: InventoryItem, businessId: string): Omit<Row, 'id'> => {
   stock_limit: i.stockLimit,
   description: i.description,
   price_levels: i.priceLevels,
+  ...kindColumns(i),
 })};
+
+/** item_kind decides; track_stock follows it (made-to-order items aren't counted). */
+const kindColumns = (i: InventoryItem) => {
+  const kind = i.itemKind ?? (i.trackStock === false ? 'made' : 'goods');
+  return { item_kind: kind, track_stock: kind !== 'made' };
+};
 
 export function useInventory() {
   const { activeBusinessId } = useBusiness();
@@ -152,7 +164,7 @@ export function useInventory() {
         );
         const nextItems = current.map((item) => {
           const deducted = deductions.get(normalizeProductCode(item.itemId)) ?? 0;
-          if (deducted <= 0) return item;
+          if (deducted <= 0 || item.trackStock === false) return item;
           return enrichInventoryItem({ ...item, currentStock: Math.max(0, item.currentStock - deducted) });
         });
         saveLocalCollection('inventory', nextItems);
@@ -173,17 +185,36 @@ export function useInventory() {
     };
   }, [activeBusinessId, fetchInventory]);
 
-  const saveItem = async (item: InventoryItem) => {
+  /**
+   * keepStock: the person didn't change the stock, so don't send it. Sales, "Cooked today" and
+   * waste may have changed it since the form was opened, and sending the old number would undo them.
+   */
+  const saveItem = async (item: InventoryItem, options: { keepStock?: boolean } = {}) => {
     if (!activeBusinessId) return;
-    const enriched = enrichInventoryItem({ ...cleanItem(item), itemId: normalizeProductCode(item.itemId) });
-    const existing = items.find((i) => i.itemId === enriched.itemId);
+    const existing = items.find((i) => i.itemId === normalizeProductCode(item.itemId));
+    const keepStock = Boolean(options.keepStock && existing);
+    const enriched = enrichInventoryItem({
+      ...cleanItem(item),
+      itemId: normalizeProductCode(item.itemId),
+      ...(keepStock && existing ? {
+        currentStock: existing.currentStock,
+        wholesaleQuantity: existing.wholesaleQuantity,
+        singleQuantity: existing.singleQuantity,
+      } : {}),
+    });
     const optimisticItems = existing
       ? items.map((i) => i.itemId === enriched.itemId ? enriched : i)
       : [...items, enriched];
     setItems(optimisticItems);
     saveLocalCollection('inventory', optimisticItems);
+    const updateRow: Partial<Omit<Row, 'id'>> = toRow(enriched, activeBusinessId);
+    if (keepStock) {
+      delete updateRow.current_stock;
+      delete updateRow.wholesale_quantity;
+      delete updateRow.single_quantity;
+    }
     const request = existing
-      ? api.from('inventory').update(toRow(enriched, activeBusinessId)).eq('business_id', activeBusinessId).eq('product_code', enriched.itemId).select('*').single()
+      ? api.from('inventory').update(updateRow).eq('business_id', activeBusinessId).eq('product_code', enriched.itemId).select('*').single()
       : api.from('inventory').insert(toRow(enriched, activeBusinessId)).select('*').single();
 
     const { data, error } = await request;
@@ -224,6 +255,7 @@ export function useInventory() {
       console.error(error);
       queueLocalMutation('inventory_categories', cleanName, 'create', { name: cleanName });
     }
+    logActivity({ category: 'inventory', action: 'create', description: `Added inventory category "${cleanName}"` });
   };
 
   const renameCategory = async (original: string, newName: string) => {
@@ -244,6 +276,12 @@ export function useInventory() {
     const { error } = await api.from('inventory')
       .update({ category_name: cleanNewName }).eq('business_id', activeBusinessId).eq('category_name', cleanOriginal);
     if (error) queueLocalMutation('inventory_categories', cleanOriginal, 'update', { original: cleanOriginal, name: cleanNewName });
+    const moved = items.filter((i) => i.category === cleanOriginal).length;
+    logActivity({
+      category: 'inventory', action: 'edit',
+      description: `Renamed inventory category "${cleanOriginal}" to "${cleanNewName}" (${moved} ${moved === 1 ? 'item' : 'items'} updated)`,
+      changes: [{ field: 'Category name', old: cleanOriginal, new: cleanNewName }],
+    });
   };
 
   const deleteCategory = async (name: string) => {
@@ -257,6 +295,7 @@ export function useInventory() {
       console.error(error);
       queueLocalMutation('inventory_categories', cleanName, 'delete', { name: cleanName });
     }
+    logActivity({ category: 'inventory', action: 'delete', description: `Deleted inventory category "${cleanName}"` });
   };
 
   return { items, categories, loading, saveItem, deleteItem, addCategory, renameCategory, deleteCategory };

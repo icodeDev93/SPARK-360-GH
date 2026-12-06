@@ -5,7 +5,7 @@ import { useBankDeposits } from '@/hooks/useBankDeposits';
 import { useBanks } from '@/hooks/useBanks';
 import { useAuth } from '@/hooks/useAuth';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
-import { writeLog } from '@/lib/activityLog';
+import { diffFields, logDate, writeLog } from '@/lib/activityLog';
 import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import type { BankDepositRecord, BankRecord } from '@/types/erp';
 import {
@@ -190,7 +190,12 @@ export default function BankDepositPage() {
         await writeLog(currentUser, {
           category: 'bank-deposit',
           action: editDeposit ? 'edit' : 'create',
-          description: `${editDeposit ? 'Updated' : 'Recorded'} bank deposit to ${bank} (${accountNo}) for ${fmt(payload.amountGHS)}`,
+          description: `${editDeposit ? 'Updated' : 'Recorded'} bank deposit to ${bank} (${accountNo}) for ${fmt(payload.amountGHS)}, dated ${logDate(payload.date)}`,
+          changes: editDeposit
+            ? diffFields(editDeposit as unknown as Record<string, unknown>, payload as unknown as Record<string, unknown>,
+              { date: 'Date', bank: 'Bank', accountNo: 'Account number', amountGHS: 'Amount', remarks: 'Remarks' },
+              { amountGHS: (v) => fmt(Number(v)), date: (v) => logDate(String(v ?? '')) })
+            : undefined,
         });
       }
       closeDepositModal();
@@ -287,6 +292,10 @@ export default function BankDepositPage() {
           category: 'bank-deposit',
           action: editBank ? 'edit' : 'create',
           description: `${editBank ? 'Updated' : 'Added'} bank "${payload.bankName}" (${payload.branch})`,
+          changes: editBank
+            ? diffFields(editBank as unknown as Record<string, unknown>, payload as unknown as Record<string, unknown>,
+              { bankName: 'Bank name', branch: 'Branch', address: 'Address', telephone: 'Telephone' })
+            : undefined,
         });
       }
       closeBankModal();

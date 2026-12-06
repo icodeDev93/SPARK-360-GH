@@ -3,7 +3,8 @@ import { StoreSettings } from '@/hooks/useSettings';
 import { sanitizeText, sanitizeEmail, sanitizeMultiline } from '@/lib/sanitize';
 import { UPLOAD_LIMITS, validateUploadFile } from '@/lib/uploadLimits';
 import { removeUploadedFile, uploadPublicFile } from '@/lib/storageUpload';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { businessTypeLabel, useBusiness } from '@/contexts/BusinessContext';
+import { friendlyErrorMessage } from '@/lib/appErrors';
 
 interface Props {
   settings: StoreSettings;
@@ -30,7 +31,7 @@ const timezones = [
 ];
 
 export default function StoreInfoSection({ settings, onChange }: Props) {
-  const { activeBusinessId } = useBusiness();
+  const { activeBusinessId, activeBusiness } = useBusiness();
   const [draft, setDraft] = useState(settings);
   const [logoError, setLogoError] = useState('');
   const [senderIdError, setSenderIdError] = useState('');
@@ -96,7 +97,7 @@ export default function StoreInfoSection({ settings, onChange }: Props) {
       }
     } catch (error) {
       console.error(error);
-      setLogoError(error instanceof Error ? error.message : 'Logo upload failed. Please try again.');
+      setLogoError(friendlyErrorMessage(error, 'Logo upload failed. Please try again.'));
     } finally {
       setUploadingLogo(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -186,6 +187,14 @@ export default function StoreInfoSection({ settings, onChange }: Props) {
             maxLength={100}
             className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all"
           />
+        </div>
+
+        <div>
+          <p className="block text-sm font-semibold text-slate-700 mb-1.5">Type of business</p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5">
+            <p className="text-sm font-semibold text-slate-800">{businessTypeLabel(activeBusiness?.businessType)}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Set when the business was added. Contact Support to change it.</p>
+          </div>
         </div>
 
         <div>

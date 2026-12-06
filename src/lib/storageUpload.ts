@@ -2,7 +2,7 @@ import { api } from '@/lib/api';
 import { checkClientRateLimit, rateLimitErrorMessage } from '@/lib/rateLimit';
 import { extensionForUpload, validateUploadFile, type UploadLimitKey } from '@/lib/uploadLimits';
 
-type PublicBucket = 'product-images' | 'profile-images' | 'store-logos' | 'expense-proofs';
+type PublicBucket = 'product-images' | 'profile-images' | 'store-logos' | 'expense-proofs' | 'payment-proofs';
 
 export interface UploadedFile {
   bucket: PublicBucket;

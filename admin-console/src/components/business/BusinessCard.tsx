@@ -3,6 +3,7 @@ import type { StatusAction } from '@/lib/status';
 import { formatDate, initials, timeAgo } from '@/lib/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { BusinessActions } from './BusinessActions';
+import { businessTypeLabel } from '@/lib/businessType';
 
 export function BusinessLogo({ business, size = 'md' }: { business: BusinessRow; size?: 'sm' | 'md' | 'lg' }) {
   const dims = size === 'lg' ? 'h-12 w-12 text-sm' : size === 'md' ? 'h-10 w-10 text-[13px]' : 'h-8 w-8 text-[11px]';
@@ -19,11 +20,13 @@ export function BusinessCard({
   owner,
   actionId,
   onAction,
+  onChangeType,
 }: {
   business: BusinessRow;
   owner?: ProfileRow;
   actionId: string;
   onAction: (business: BusinessRow, action: StatusAction) => void;
+  onChangeType: (business: BusinessRow) => void;
 }) {
   return (
     <article className="card flex flex-col p-5">
@@ -48,6 +51,14 @@ export function BusinessCard({
           <dt className="eyebrow">Contact</dt>
           <dd className="mt-1 truncate text-slate-700">{business.phone || owner?.phone || 'No phone'}</dd>
           <dd className="truncate text-xs text-slate-500">{business.email || 'No business email'}</dd>
+        </div>
+        <div className="min-w-0 sm:col-span-2">
+          <dt className="eyebrow">Type of business</dt>
+          <dd className="mt-1 flex items-center gap-2 text-slate-700">
+            <i className={business.business_type === 'restaurant' ? 'ri-restaurant-2-line text-indigo-600' : 'ri-store-2-line text-indigo-600'} aria-hidden="true" />
+            <span className="font-semibold">{businessTypeLabel(business.business_type)}</span>
+            <button type="button" onClick={() => onChangeType(business)} className="text-xs font-semibold text-indigo-600 hover:underline">Change</button>
+          </dd>
         </div>
         <div className="min-w-0 sm:col-span-2">
           <dt className="eyebrow">Address</dt>

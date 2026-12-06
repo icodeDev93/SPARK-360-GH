@@ -13,7 +13,12 @@ export interface CartItem {
   priceLevel: SalePriceLevel;
   stockUnitsPerQty: number;
   prices: Record<SalePriceLevel, { price: number; costPrice: number; stockUnitsPerQty: number }>;
+  /** A restaurant dish cooked when ordered: no stock limit. */
+  madeToOrder?: boolean;
 }
+
+/** Cart limit for made-to-order dishes, which have no stock count. */
+export const MADE_TO_ORDER_MAX_QTY = 9999;
 
 const unitsForLevel = (level: SalePriceLevel, quantityPerBox: number): number => {
   const boxUnits = Math.max(0, Math.floor(quantityPerBox));
@@ -73,7 +78,8 @@ export function buildCartItem(item: InventoryItem, level: SalePriceLevel = 'Sing
     price: selected.price,
     costPrice: selected.costPrice,
     qty: 1,
-    stock: item.currentStock,
+    stock: item.trackStock === false ? MADE_TO_ORDER_MAX_QTY : item.currentStock,
+    madeToOrder: item.trackStock === false,
     image: item.image,
     priceLevel: level,
     stockUnitsPerQty: selected.stockUnitsPerQty,
@@ -82,6 +88,7 @@ export function buildCartItem(item: InventoryItem, level: SalePriceLevel = 'Sing
 }
 
 export function maxQtyForCartItem(item: CartItem): number {
+  if (item.madeToOrder) return MADE_TO_ORDER_MAX_QTY;
   return Math.max(0, Math.floor(item.stock / Math.max(1, item.stockUnitsPerQty)));
 }
 

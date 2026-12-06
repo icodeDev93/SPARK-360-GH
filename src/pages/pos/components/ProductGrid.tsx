@@ -63,6 +63,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
               const defaultLevel = defaultPriceLevelForItem(product);
               const defaultPrice = priceForLevel(product, defaultLevel).price;
               const hasPrice = defaultPrice > 0;
+              const madeToOrder = product.trackStock === false;
               return (
               <div
                 key={product.itemId}
@@ -83,24 +84,28 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                     )}
                   </div>
                   <span className={`absolute top-2 right-2 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                    product.currentStock === 0
+                    madeToOrder
+                      ? 'bg-sky-100 text-sky-700'
+                      : product.currentStock === 0
                       ? 'bg-red-100 text-red-600'
                       : product.currentStock <= product.reorderLevel
                       ? 'bg-amber-100 text-amber-700'
                       : 'bg-emerald-100 text-emerald-700'
                   }`}>
-                    {product.currentStock} left
+                    {madeToOrder ? 'Made to order' : `${product.currentStock} left`}
                   </span>
                 </div>
                 <div className="p-3">
                   <p className="text-slate-800 text-sm font-semibold leading-tight line-clamp-2 mb-1">{product.productName}</p>
                   <p className="text-slate-400 text-xs font-mono mb-1">{product.itemId}</p>
-                  <p className="text-slate-400 text-[11px] font-semibold mb-1">{formatPackStock(product)} · {product.currentStock} units</p>
+                  {!madeToOrder && (
+                    <p className="text-slate-400 text-[11px] font-semibold mb-1">{formatPackStock(product)} · {product.currentStock} units</p>
+                  )}
                   <p className="text-indigo-600 text-base font-bold font-mono">{settings.currencySymbol}{defaultPrice.toFixed(2)}</p>
                   <p className="text-slate-400 text-[11px] font-semibold uppercase">{defaultLevel} SP</p>
                   <button
                     onClick={() => onAddToCart(buildCartItem(product, defaultLevel))}
-                    disabled={product.currentStock === 0 || !hasPrice}
+                    disabled={(!madeToOrder && product.currentStock === 0) || !hasPrice}
                     className="mt-2 w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
                   >
                     <span className="w-3 h-3 flex items-center justify-center">

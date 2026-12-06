@@ -10,11 +10,13 @@ export function ApprovalsPage({
   profileById,
   actionId,
   onAction,
+  onChangeType,
 }: {
   businesses: BusinessRow[];
   profileById: Map<string, ProfileRow>;
   actionId: string;
   onAction: (business: BusinessRow, action: StatusAction) => void;
+  onChangeType: (business: BusinessRow) => void;
 }) {
   const oldestFirst = [...businesses].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   const pager = usePagination(oldestFirst, '');
@@ -38,7 +40,7 @@ export function ApprovalsPage({
       </p>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {pager.pageItems.map((business) => (
-          <BusinessCard key={business.id} business={business} owner={profileById.get(business.owner_id)} actionId={actionId} onAction={onAction} />
+          <BusinessCard key={business.id} business={business} owner={profileById.get(business.owner_id)} actionId={actionId} onAction={onAction} onChangeType={onChangeType} />
         ))}
       </div>
       {pager.pageCount > 1 && (

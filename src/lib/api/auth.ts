@@ -1,4 +1,5 @@
 import { AuthError, type AuthEvent, type AuthUser, type Session } from './types';
+import { NETWORK_ERROR, serverErrorMessage } from './errors';
 
 type Listener = (event: AuthEvent, session: Session | null) => void;
 
@@ -25,15 +26,24 @@ export class AuthClient {
 
   // ------------------------------------------------------------- internals
   private async post<T>(path: string, body: unknown, method = 'POST', token?: string): Promise<T> {
-    const response = await fetch(`${this.apiUrl}${path}`, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiUrl}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+      });
+    } catch (error) {
+      // Offline or the server can't be reached. "network" stays in the code for isNetworkError().
+      throw new AuthError(NETWORK_ERROR, 0, 'NETWORK', error instanceof Error ? error.message : String(error));
+    }
     const text = await response.text();
     let json: Record<string, any> = {};
     try { json = text ? JSON.parse(text) : {}; } catch { json = { message: response.ok ? '' : 'The server could not be reached. Please try again.' }; }
-    if (!response.ok) throw new AuthError(json.message ?? json.error ?? response.statusText, response.status, json.code ?? '');
+    if (!response.ok) {
+      const raw = String(json.message ?? json.error ?? response.statusText ?? '');
+      throw new AuthError(serverErrorMessage(raw, response.status), response.status, json.code ?? '', raw);
+    }
     return json as T;
   }
 

@@ -121,7 +121,7 @@ export function enrichInventoryItem(
     currentStock,
     reorderLevel,
     expiryDate: item.expiryDate ?? '',
-    stockStatus: getStockStatus(currentStock, reorderLevel),
+    stockStatus: item.trackStock === false ? 'OK' : getStockStatus(currentStock, reorderLevel),
     marginPerUnit: calcMarginPerUnit(singleSellingPrice, singleCostPrice),
   };
 }

@@ -2,6 +2,8 @@
 
 export type StockStatus = 'OK' | 'LOW' | 'OUT OF STOCK';
 
+export type ItemKind = 'goods' | 'batch' | 'made';
+
 export interface InventoryItem {
   itemId: string;
   productName: string;
@@ -27,6 +29,10 @@ export interface InventoryItem {
   stockStatus: StockStatus;
   marginPerUnit: number;  // sellingPrice - costPrice
   image: string;
+  /** False for a restaurant's made-to-order dish: always sellable, stock never counted. */
+  trackStock?: boolean;
+  /** Restaurants: goods (drinks, resold items), batch (cooked in batches) or made (cooked to order). */
+  itemKind?: ItemKind;
   createdAt?: string;
   updatedAt?: string;
 }

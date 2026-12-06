@@ -4,6 +4,7 @@ import { AuthClient } from './auth';
 import { QueryBuilder, type FetchInit, type RequestContext } from './query';
 import { RealtimeChannel, RealtimeHub } from './realtime';
 import { StorageClient } from './storage';
+import { databaseErrorMessage, NETWORK_ERROR } from './errors';
 
 const baseUrl = String(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 if (!baseUrl) console.error('VITE_API_URL is not set; the app cannot reach its server.');
@@ -36,7 +37,8 @@ export class FunctionsHttpError extends Error {
   context: Response;
 
   constructor(context: Response) {
-    super(`Server function returned status ${context.status}`);
+    // A clean message by status; the server's own explanation, if any, is in the response body.
+    super(databaseErrorMessage('', '', context.status));
     this.context = context;
     this.name = 'FunctionsHttpError';
   }
@@ -63,7 +65,8 @@ export const api = {
         const text = await response.text();
         return { data: (text ? JSON.parse(text) : null) as T, error: null };
       } catch (e) {
-        return { data: null, error: e instanceof Error ? e : new Error('Unable to reach the server.') };
+        console.warn('[api] function call failed:', name, e);
+        return { data: null, error: new Error(NETWORK_ERROR) };
       }
     },
   },

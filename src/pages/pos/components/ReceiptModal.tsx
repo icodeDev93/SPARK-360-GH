@@ -201,7 +201,7 @@ export default function ReceiptModal({
   ${footerHtml}
 
 </body>
-</html>`, { title: `Receipt ${receiptNo}`, windowFeatures: 'width=420,height=800', autoClose: false });
+</html>`, { title: `Receipt ${receiptNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `Printed receipt ${receiptNo}` });
   };
 
   const themeClasses = {

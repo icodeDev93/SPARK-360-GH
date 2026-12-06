@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { logActivity } from '@/lib/activityLog';
 import { api } from '@/lib/api';
 import { sanitizeEmail, sanitizeMultiline, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
@@ -68,8 +69,9 @@ const cleanSettings = (settings: StoreSettings): StoreSettings => ({
 });
 
 function missingOptionalStoreSettingsColumn(error: unknown, column: string) {
-  const message = typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message?: unknown }).message ?? '')
+  // Uses the database's original text: the on-screen message is cleaned up.
+  const message = typeof error === 'object' && error !== null && ('raw' in error || 'message' in error)
+    ? String((error as { raw?: unknown; message?: unknown }).raw ?? (error as { message?: unknown }).message ?? '')
     : String(error ?? '');
   return new RegExp(column, 'i').test(message) && /schema cache|column/i.test(message);
 }
@@ -115,6 +117,36 @@ const withoutSmsTemplates = (row: Partial<Row>): Partial<Row> => {
   } = row;
   return rest;
 };
+
+// Activity Log: which settings changed, with old and new values.
+const SETTING_LABELS: Record<keyof StoreSettings, string> = {
+  storeName: 'Business name', storeAddress: 'Address', storePhone: 'Phone', storeEmail: 'Email',
+  storeSenderId: 'SMS sender ID', invoiceSmsTemplate: 'Invoice SMS message', paymentSmsTemplate: 'Payment SMS message',
+  storeLogo: 'Logo', currency: 'Currency', currencySymbol: 'Currency symbol', taxRate: 'Tax rate',
+  taxLabel: 'Tax label', taxEnabled: 'Tax', receiptFooter: 'Receipt footer', receiptShowLogo: 'Logo on receipts',
+  receiptShowTax: 'Tax on receipts', receiptShowBarcode: 'Barcode on receipts', receiptTheme: 'Receipt style',
+  timezone: 'Time zone', invoiceDueDays: 'Invoice due days',
+};
+
+function settingText(key: keyof StoreSettings, value: unknown) {
+  if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (key === 'storeLogo') return value ? 'Logo set' : 'No logo';
+  if (key === 'taxRate') return `${value}%`;
+  const text = String(value ?? '');
+  return text.length > 120 ? `${text.slice(0, 117)}...` : text || '(empty)';
+}
+
+function logSettingsChange(before: StoreSettings, after: StoreSettings) {
+  const changes = (Object.keys(SETTING_LABELS) as (keyof StoreSettings)[])
+    .filter((key) => String(before[key] ?? '') !== String(after[key] ?? ''))
+    .map((key) => ({ field: SETTING_LABELS[key], old: settingText(key, before[key]), new: settingText(key, after[key]) }));
+  if (!changes.length) return;
+  logActivity({
+    category: 'settings', action: 'edit',
+    description: `Changed business settings: ${changes.map((c) => c.field).join(', ')}`,
+    changes,
+  });
+}
 
 export function useSettings() {
   const { activeBusiness, activeBusinessId, refreshBusinesses } = useBusiness();
@@ -196,6 +228,7 @@ export function useSettings() {
 
   const updateSettings = async (updates: Partial<StoreSettings>) => {
     if (!activeBusinessId) return;
+    const before = settings;
     const next = cleanSettings({ ...settings, ...updates });
     setSettings(next);
     const { error } = await saveSettingsRow(next);
@@ -205,6 +238,7 @@ export function useSettings() {
       queueLocalMutation('store_settings', 'default', 'update', next);
       throw new Error(error.message || 'Store settings could not be saved to the database.');
     }
+    logSettingsChange(before, next);
 
     const shouldSyncBusiness =
       'storeName' in updates || 'storeAddress' in updates || 'storePhone' in updates ||
@@ -231,11 +265,13 @@ export function useSettings() {
 
   const resetSettings = async () => {
     if (!activeBusinessId) return;
+    const before = settings;
     const next = businessDefaults();
     setSettings(next);
     saveLocalCollection('store_settings', [next]);
     const { error } = await saveSettingsRow(next);
     if (error) queueLocalMutation('store_settings', 'default', 'update', next);
+    logSettingsChange(before, next);
   };
 
   return { settings, updateSettings, resetSettings };

@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { navItems, type PageKey } from '@/lib/nav';
 import { initials, timeAgo } from '@/lib/format';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { NotificationBell } from './NotificationBell';
 
 export function Topbar({
   page,
   email,
+  userId,
+  onOpenLink,
   loading,
   lastLoadedAt,
   onRefresh,
@@ -13,6 +16,8 @@ export function Topbar({
 }: {
   page: PageKey;
   email: string;
+  userId: string;
+  onOpenLink: (link: string) => void;
   loading: boolean;
   lastLoadedAt: number | null;
   onRefresh: () => void;
@@ -45,6 +50,7 @@ export function Topbar({
           <i className={loading ? 'ri-loader-4-line animate-spin' : 'ri-refresh-line'} aria-hidden="true" />
           <span className="hidden sm:inline">Refresh</span>
         </button>
+        <NotificationBell userId={userId} onOpenLink={onOpenLink} />
         <div className="flex items-center gap-1 lg:hidden">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">{initials(email || 'Admin')}</div>
           <button onClick={onSignOut} aria-label="Sign out" className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800">

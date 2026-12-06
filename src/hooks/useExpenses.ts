@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logActivity } from '@/lib/activityLog';
 import type { ExpenseRecord, ExpenseCategory, ExpensePaymentMethod } from '@/types/erp';
 import { totalByCategory, grandTotalGHS } from '@/services/expenseService';
 import { api } from '@/lib/api';
@@ -114,6 +115,7 @@ export function useExpenses() {
       queueLocalMutation('expense_categories', cleanName, 'create', { name: cleanName });
       return { success: false, error: error.message };
     }
+    logActivity({ category: 'expenses', action: 'create', description: `Added expense category "${cleanName}"` });
     return { success: true };
   };
 
@@ -174,6 +176,12 @@ export function useExpenses() {
       return { success: false, error: expenseError.message };
     }
 
+    const moved = expenses.filter((expense) => expense.category === cleanOriginal).length;
+    logActivity({
+      category: 'expenses', action: 'edit',
+      description: `Renamed expense category "${cleanOriginal}" to "${cleanNext}" (${moved} ${moved === 1 ? 'expense' : 'expenses'} updated)`,
+      changes: [{ field: 'Category name', old: cleanOriginal, new: cleanNext }],
+    });
     return { success: true };
   };
 
@@ -202,6 +210,7 @@ export function useExpenses() {
       queueLocalMutation('expense_categories', cleanName, 'delete', { name: cleanName });
       return { success: false, error: error.message };
     }
+    logActivity({ category: 'expenses', action: 'delete', description: `Deleted expense category "${cleanName}"` });
     return { success: true };
   };
 

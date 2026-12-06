@@ -6,7 +6,7 @@ import SupplierForm from './components/SupplierForm';
 import PurchaseOrderForm from './components/PurchaseOrderForm';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useAuth } from '@/hooks/useAuth';
-import { writeLog } from '@/lib/activityLog';
+import { diffFields, logDate, writeLog } from '@/lib/activityLog';
 
 type Tab = 'orders' | 'suppliers';
 
@@ -22,6 +22,11 @@ const PAY_STATUS_STYLE: Record<string, string> = {
   Unpaid: 'bg-red-100 text-red-600',
   Partial: 'bg-amber-100 text-amber-700',
   Refunded: 'bg-slate-100 text-slate-600',
+};
+
+const SUPPLIER_FIELDS: Record<string, string> = {
+  name: 'Name', contact: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address',
+  category: 'Category', status: 'Status', notes: 'Notes',
 };
 
 export default function SuppliersPage() {
@@ -64,10 +69,14 @@ export default function SuppliersPage() {
     if (editSupplier) updateSupplier(editSupplier.id, data);
     else addSupplier(data);
     if (currentUser) {
+      const changes = editSupplier ? diffFields(editSupplier as unknown as Record<string, unknown>, data as unknown as Record<string, unknown>, SUPPLIER_FIELDS) : [];
       writeLog(currentUser, {
         category: 'suppliers',
         action: isEdit ? 'edit' : 'create',
-        description: `${isEdit ? 'Updated' : 'Added'} supplier ${data.name}`,
+        description: isEdit
+          ? `Updated supplier ${data.name}${changes.length ? `: ${changes.map((c) => c.field).join(', ')}` : ' (no changes)'}`
+          : `Added supplier ${data.name}${data.category ? ` (${data.category})` : ''}${data.phone ? `, ${data.phone}` : ''}`,
+        changes,
       });
     }
     showFeedback({
@@ -77,13 +86,13 @@ export default function SuppliersPage() {
     });
   };
 
-  const handleSaveOrder = (data: Omit<PurchaseOrder, 'id'>) => {
-    addOrder(data);
+  const handleSaveOrder = async (data: Omit<PurchaseOrder, 'id'>) => {
+    const orderNo = await addOrder(data);
     if (currentUser) {
       writeLog(currentUser, {
         category: 'purchases',
         action: 'create',
-        description: `Recorded purchase order for ${data.supplierName}`,
+        description: `Recorded purchase order ${orderNo ?? ''} from ${data.supplierName}: ${data.items} ${data.items === 1 ? 'item' : 'items'}, ₵${Number(data.total).toFixed(2)}, dated ${logDate(data.date)}, ${data.status}, ${data.paymentStatus}`.replace('order  from', 'order from'),
       });
     }
     showFeedback({

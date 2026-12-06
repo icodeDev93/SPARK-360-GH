@@ -1,10 +1,10 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback, createElement, type ReactNode } from 'react';
 import { api } from '@/lib/api';
-import { writeLog } from '@/lib/activityLog';
+import { clearOpenBusinessLog, markLoginForLog, setActivityLogUser, writeLog } from '@/lib/activityLog';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { isNetworkError } from '@/lib/localCache';
 import { getStoredActiveBusinessId, setStoredActiveBusinessId } from '@/lib/businessScope';
-import { reportAppError } from '@/lib/appErrors';
+import { reportAppError, friendlyErrorMessage } from '@/lib/appErrors';
 
 export type UserRole = 'cashier' | 'manager' | 'owner';
 
@@ -95,7 +95,7 @@ interface AuthContextValue {
   authLoading: boolean;
   rolePermissions: DynamicPermissions;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => Promise<void>;
+  logout: (reason?: unknown) => Promise<void>;
   updateAvatar: (avatarUrl: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (nextPassword: string) => Promise<{ success: boolean; error?: string }>;
   activateBusiness: (businessId: string) => Promise<boolean>;
@@ -312,25 +312,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setCurrentUser(user);
       if (user.role === 'owner') setStoredActiveBusinessId(null);
-      writeLog(user, { category: 'auth', action: 'login', description: `${user.name} (${ROLE_LABELS[user.role].label}) logged in` });
+      // Recorded when the first business is opened (see logBusinessOpened).
+      markLoginForLog();
       return { success: true };
     } catch (error) {
-      return { success: false, error: isNetworkError(error) ? 'No internet connection. Connect to the internet and try again.' : error instanceof Error ? error.message : 'Login failed.' };
+      return { success: false, error: isNetworkError(error) ? 'No internet connection. Connect to the internet and try again.' : friendlyErrorMessage(error, 'Login failed.') };
     } finally {
       setAuthLoading(false);
     }
   };
 
-  const logout = async () => {
+  // reason 'inactivity' for the automatic sign-out; anything else (e.g. a click event) is a normal sign-out.
+  const logout = async (reason?: unknown) => {
     if (currentUser) {
-      await writeLog(currentUser, { category: 'auth', action: 'logout', description: `${currentUser.name} (${ROLE_LABELS[currentUser.role].label}) logged out` });
+      const how = reason === 'inactivity' ? 'was signed out after 30 minutes of inactivity' : 'logged out';
+      await writeLog(currentUser, { category: 'auth', action: 'logout', description: `${currentUser.name} (${ROLE_LABELS[currentUser.role].label}) ${how}` });
     }
+    clearOpenBusinessLog();
     await api.auth.signOut().catch((error) => {
       console.warn('Unable to sign out on the server. Local session was cleared.', error);
     });
     setStoredActiveBusinessId(null);
     setCurrentUser(null);
   };
+
+  // Lets exports, printing and settings record who did them.
+  useEffect(() => { setActivityLogUser(currentUser); }, [currentUser]);
 
   // 30-minute inactivity auto-logout
   const logoutRef = useRef(logout);
@@ -342,7 +349,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => logoutRef.current(), TIMEOUT);
+      timer = setTimeout(() => logoutRef.current('inactivity'), TIMEOUT);
     };
     const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'] as const;
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));

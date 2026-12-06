@@ -131,7 +131,7 @@ export default function CreditPaymentReceiptModal({ receipt, onClose }: Props) {
     ${settings.receiptFooter ? `<p class="footer">${escapePrintHtml(settings.receiptFooter)}</p>` : ''}
   </main>
 </body>
-</html>`, { title: `Payment Receipt ${receipt.receiptNo}`, windowFeatures: 'width=360,height=720', autoClose: false });
+</html>`, { title: `Payment Receipt ${receipt.receiptNo}`, windowFeatures: 'width=360,height=720', autoClose: false, activity: `Printed payment receipt ${receipt.receiptNo}` });
   };
 
   return (

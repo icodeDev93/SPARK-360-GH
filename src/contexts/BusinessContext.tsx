@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { sanitizeEmail, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
 import { getStoredActiveBusinessId, setStoredActiveBusinessId } from '@/lib/businessScope';
 import { reportAppError } from '@/lib/appErrors';
+import { logBusinessOpened } from '@/lib/activityLog';
 
 export interface BusinessRecord {
   id: string;
@@ -19,6 +20,19 @@ export interface BusinessRecord {
   status: 'pending' | 'active' | 'inactive' | 'archived';
   archivedAt: string | null;
   createdAt: string;
+  businessType: BusinessType;
+}
+
+/** Restaurant / Food, or Shop / General business. Chosen when the business is added. */
+export type BusinessType = 'general' | 'restaurant';
+
+export const BUSINESS_TYPES: { value: BusinessType; label: string; examples: string }[] = [
+  { value: 'restaurant', label: 'Restaurant / Food', examples: 'Restaurants, chop bars, fast food, cafés, bakeries' },
+  { value: 'general', label: 'Shop / General business', examples: 'Shops, supermarkets, pharmacies, wholesale and everything else' },
+];
+
+export function businessTypeLabel(type: BusinessType | undefined | null): string {
+  return type === 'restaurant' ? 'Restaurant / Food' : 'Shop / General business';
 }
 
 interface BusinessContextValue {
@@ -32,6 +46,13 @@ interface BusinessContextValue {
   createBusiness: (input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
   updateBusiness: (businessId: string, input: BusinessInput) => Promise<{ success: boolean; error?: string }>;
   archiveBusiness: (businessId: string) => Promise<{ success: boolean; error?: string }>;
+  /**
+   * Whether this person may use the business list (and the "All businesses" way back): owners
+   * always; staff only when they belong to 2 or more active businesses and are a manager in at least
+   * one of them (a person can be a manager in one business and a cashier in another). A manager
+   * with one business, and cashiers, go straight into their business. Null while being worked out.
+   */
+  canChooseBusiness: boolean | null;
 }
 
 export interface BusinessInput {
@@ -41,6 +62,8 @@ export interface BusinessInput {
   email?: string;
   address?: string;
   logoUrl?: string;
+  /** Only used while the business is waiting for approval; locked after that. */
+  businessType?: BusinessType;
 }
 
 type BusinessRow = {
@@ -55,6 +78,7 @@ type BusinessRow = {
   status: 'pending' | 'active' | 'inactive' | 'archived';
   archived_at: string | null;
   created_at: string;
+  business_type?: string | null;
 };
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
@@ -73,6 +97,7 @@ const mapBusiness = (row: BusinessRow): BusinessRecord => ({
   status: row.status,
   archivedAt: row.archived_at,
   createdAt: row.created_at,
+  businessType: row.business_type === 'restaurant' ? 'restaurant' : 'general',
 });
 
 const cleanBusiness = (input: BusinessInput) => ({
@@ -255,7 +280,11 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     const row = cleanBusiness(input);
     if (!row.business_name) return { success: false, error: 'Business name is required.' };
     if (!row.address) return { success: false, error: 'Business address is required.' };
-    const { error } = await api.from('businesses').insert({ owner_id: currentUser.id, ...row });
+    const { error } = await api.from('businesses').insert({
+      owner_id: currentUser.id,
+      ...row,
+      business_type: input.businessType === 'restaurant' ? 'restaurant' : 'general',
+    });
     if (error) return { success: false, error: error.message };
     await refreshBusinesses();
     return { success: true };
@@ -266,6 +295,20 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     const row = cleanBusiness(input);
     if (!row.business_name) return { success: false, error: 'Business name is required.' };
     if (!row.address) return { success: false, error: 'Business address is required.' };
+    const existing = businesses.find((business) => business.id === businessId);
+    if (input.businessType && existing && input.businessType !== existing.businessType) {
+      // The database only allows this while the business is waiting for approval.
+      const typeResult = await api.rpc('set_business_type', { p_business: businessId, p_type: input.businessType });
+      if (typeResult.error) return { success: false, error: typeResult.error.message };
+    }
+    // Owners can edit the other details only once the business is active.
+    if (existing?.status === 'pending') {
+      await refreshBusinesses();
+      if (row.business_name !== existing.businessName || row.address !== existing.address) {
+        return { success: false, error: 'The name and address can be changed after the business is approved.' };
+      }
+      return { success: true };
+    }
     const { error } = await api.from('businesses').update(row).eq('id', businessId);
     if (error) return { success: false, error: error.message };
     await refreshBusinesses();
@@ -287,10 +330,40 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     return { success: true };
   };
 
+  // Roles are per business, so look at every membership rather than the open business's role.
+  const [managerBusinessIds, setManagerBusinessIds] = useState<string[] | null>(null);
+  const userId = currentUser?.id;
+  const isAccountOwner = currentUser?.role === 'owner' || currentUser?.businessAccess === 'all';
+  useEffect(() => {
+    if (!userId) { setManagerBusinessIds(null); return; }
+    if (isAccountOwner) { setManagerBusinessIds([]); return; }
+    let cancelled = false;
+    void api.from('business_users').select('business_id').eq('user_id', userId).eq('role', 'manager')
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        // On error, fall back to the open business's role (decided below) rather than locking anyone out.
+        setManagerBusinessIds(error ? [] : (data ?? []).map((row: { business_id: string }) => row.business_id));
+      });
+    return () => { cancelled = true; };
+  }, [userId, isAccountOwner, businesses]);
+  const activeIds = businesses.filter((business) => business.status === 'active').map((business) => business.id);
+  const canChooseBusiness = !currentUser ? null
+    : isAccountOwner ? true
+    : activeIds.length < 2 ? (loading ? null : false)
+    : managerBusinessIds === null ? null
+    : managerBusinessIds.some((id) => activeIds.includes(id));
+
   const activeBusiness = useMemo(
     () => businesses.find((business) => business.id === activeBusinessId) ?? null,
     [activeBusinessId, businesses],
   );
+
+  // Activity Log: "logged in and opened Accra Mart", then "opened Kumasi Mart" on each switch.
+  useEffect(() => {
+    if (currentUser && activeBusiness?.status === 'active') {
+      logBusinessOpened(currentUser, activeBusiness.id, activeBusiness.businessName);
+    }
+  }, [currentUser, activeBusiness]);
 
   return (
     <BusinessContext.Provider
@@ -305,6 +378,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
         createBusiness,
         updateBusiness,
         archiveBusiness,
+        canChooseBusiness,
       }}
     >
       {children}

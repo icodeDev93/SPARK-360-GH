@@ -3,11 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, ROLE_LABELS } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useSidebar } from '@/contexts/SidebarContext';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { UPLOAD_LIMITS, validateUploadFile } from '@/lib/uploadLimits';
 import { removeUploadedFile, uploadPublicFile } from '@/lib/storageUpload';
 import PasswordInput from '@/components/ui/PasswordInput';
 import GlobalSearch from '@/components/feature/GlobalSearch';
 import NotificationsDropdown from '@/components/feature/NotificationsDropdown';
+import SupportButton from '@/components/feature/SupportButton';
+import { friendlyErrorMessage } from '@/lib/appErrors';
 
 const pageTitles: Record<string, string> = {
   '/': 'Dashboard',
@@ -33,7 +36,10 @@ const pageTitles: Record<string, string> = {
 export default function Topbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const title = pageTitles[location.pathname] || 'GeoStella Business Management System';
+  const { activeBusiness, canChooseBusiness } = useBusiness();
+  const title = location.pathname === '/inventory' && activeBusiness?.businessType === 'restaurant'
+    ? 'Menu & Stock'
+    : pageTitles[location.pathname] || 'GeoStella Business Management System';
   const [showNotif, setShowNotif] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
@@ -81,6 +87,9 @@ export default function Topbar() {
 
       {/* Actions */}
       <div className="flex items-center gap-2">
+        {/* Owners: contact GeoStella support (and live alerts for replies and payments) */}
+        <SupportButton compact />
+
         {/* Stock Alert Bell */}
         <div className="relative" ref={notifRef}>
           <button
@@ -152,6 +161,16 @@ export default function Topbar() {
                 <i className="ri-user-settings-line text-base text-slate-400"></i>
                 Account settings
               </button>
+              {canChooseBusiness && (
+                <button
+                  role="menuitem"
+                  onClick={() => { setShowUserMenu(false); navigate('/businesses'); }}
+                  className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13.5px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <i className="ri-building-4-line text-base text-slate-400"></i>
+                  All businesses
+                </button>
+              )}
               <button
                 role="menuitem"
                 onClick={() => { setShowUserMenu(false); logout().then(() => navigate('/login')); }}
@@ -238,7 +257,7 @@ function AccountSettingsModal({ onClose }: { onClose: () => void }) {
       setAvatarMessage('Avatar updated.');
     } catch (error) {
       console.error(error);
-      setError(error instanceof Error ? error.message : 'Avatar upload failed. Please try again.');
+      setError(friendlyErrorMessage(error, 'Avatar upload failed. Please try again.'));
     } finally {
       setSavingAvatar(false);
     }

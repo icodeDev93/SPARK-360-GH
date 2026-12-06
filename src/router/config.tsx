@@ -23,12 +23,18 @@ const AcceptInvitePage = lazy(() => import('@/pages/accept-invite/page'));
 const LogsPage = lazy(() => import('@/pages/logs/page'));
 const BusinessSelectPage = lazy(() => import('@/pages/business-select/page'));
 const StockTransferPage = lazy(() => import('@/pages/stock-transfer/page'));
+const SubscriptionPage = lazy(() => import('@/pages/subscription/page'));
+const PricingPage = lazy(() => import('@/pages/pricing/page'));
+const SupportPage = lazy(() => import('@/pages/support/page'));
 
 const routes: RouteObject[] = [
   { path: '/login', element: <RouteSuspense><LoginPage /></RouteSuspense> },
   { path: '/register', element: <RouteSuspense><RegisterPage /></RouteSuspense> },
   { path: '/accept-invite', element: <RouteSuspense><AcceptInvitePage /></RouteSuspense> },
   { path: '/businesses', element: <RouteSuspense><BusinessSelectPage /></RouteSuspense> },
+  { path: '/subscription', element: <RouteSuspense><SubscriptionPage /></RouteSuspense> },
+  { path: '/pricing', element: <RouteSuspense><PricingPage /></RouteSuspense> },
+  { path: '/support', element: <RouteSuspense><SupportPage /></RouteSuspense> },
   { path: '/', element: <RouteSuspense><ProtectedRoute permission="dashboard"><DashboardPage /></ProtectedRoute></RouteSuspense> },
   { path: '/pos', element: <RouteSuspense><ProtectedRoute permission="pos"><POSPage /></ProtectedRoute></RouteSuspense> },
   { path: '/sales-history', element: <RouteSuspense><ProtectedRoute permission="sales-history"><SalesHistoryPage /></ProtectedRoute></RouteSuspense> },

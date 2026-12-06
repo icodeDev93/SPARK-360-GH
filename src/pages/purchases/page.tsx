@@ -4,7 +4,7 @@ import Paginator from '@/components/ui/Paginator';
 import { useSuppliers } from '@/hooks/useSuppliers';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useAuth } from '@/hooks/useAuth';
-import { writeLog } from '@/lib/activityLog';
+import { logDate, writeLog } from '@/lib/activityLog';
 import { escapePrintHtml, printHtml } from '@/lib/printDocument';
 import type { PurchaseOrder } from '@/mocks/suppliers';
 
@@ -87,7 +87,7 @@ function printPurchaseOrder(order: PurchaseOrder) {
     <div class="row total"><span>Total Amount</span><span>${fmt(order.total)}</span></div>
   </div>
 </body>
-</html>`, { title: `Purchase Order ${order.id}`, windowFeatures: 'width=820,height=900' });
+</html>`, { title: `Purchase Order ${order.id}`, windowFeatures: 'width=820,height=900', activity: `Printed purchase order ${order.id} from ${order.supplierName} (₵${Number(order.total).toFixed(2)})` });
 }
 
 export default function PurchasesPage() {
@@ -328,12 +328,14 @@ export default function PurchasesPage() {
               </button>
               <button
                 onClick={() => {
+                  const order = orders.find((o) => o.id === deleteOrderTarget.id);
                   deleteOrder(deleteOrderTarget.id);
                   if (currentUser) {
                     writeLog(currentUser, {
                       category: 'purchases',
                       action: 'delete',
-                      description: `Deleted purchase order ${deleteOrderTarget.id} from ${deleteOrderTarget.supplierName}`,
+                      description: `Deleted purchase order ${deleteOrderTarget.id} from ${deleteOrderTarget.supplierName}`
+                        + (order ? `: ${order.items} ${order.items === 1 ? 'item' : 'items'}, ₵${Number(order.total).toFixed(2)}, dated ${logDate(order.date)}, ${order.status}, ${order.paymentStatus}` : ''),
                     });
                   }
                   showFeedback({

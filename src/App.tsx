@@ -6,17 +6,25 @@ import { AuthProvider } from "./hooks/useAuth";
 import { SidebarProvider } from "./contexts/SidebarContext";
 import { FeedbackModalProvider } from "./contexts/FeedbackModalContext";
 import { BusinessProvider } from "./contexts/BusinessContext";
+import { SubscriptionProvider } from "./contexts/SubscriptionContext";
 import { useEffect } from "react";
 import GlobalErrorBanner from "./components/feature/GlobalErrorBanner";
 import { reportAppError } from "./lib/appErrors";
 
 function App() {
   useEffect(() => {
+    // Failures nobody caught: log the details, show a calm general message.
+    const GENERAL = 'Something went wrong. Please try again. If it keeps happening, refresh the page.';
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
-      reportAppError('Unexpected operation failure', event.reason);
+      console.error('Unhandled failure', event.reason);
+      reportAppError('Something went wrong', event.reason, { fallback: GENERAL });
     };
     const onWindowError = (event: ErrorEvent) => {
-      reportAppError('Unexpected application error', event.error ?? event.message);
+      console.error('Unhandled error', event.error ?? event.message);
+      // Browser noise that doesn't affect anything the person is doing.
+      if (/ResizeObserver loop/i.test(String(event.message ?? ''))) return;
+      // Script errors are always code faults, never something to read out to people.
+      reportAppError('Something went wrong', null, { fallback: GENERAL });
     };
 
     window.addEventListener('unhandledrejection', onUnhandledRejection);
@@ -33,12 +41,14 @@ function App() {
       <BrowserRouter basename={__BASE_PATH__}>
         <AuthProvider>
           <BusinessProvider>
-            <SidebarProvider>
-              <FeedbackModalProvider>
-                <GlobalErrorBanner />
-                <AppRoutes />
-              </FeedbackModalProvider>
-            </SidebarProvider>
+            <SubscriptionProvider>
+              <SidebarProvider>
+                <FeedbackModalProvider>
+                  <GlobalErrorBanner />
+                  <AppRoutes />
+                </FeedbackModalProvider>
+              </SidebarProvider>
+            </SubscriptionProvider>
           </BusinessProvider>
         </AuthProvider>
       </BrowserRouter>

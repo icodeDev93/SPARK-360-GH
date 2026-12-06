@@ -23,7 +23,9 @@ async function rateLimitActor(actorId, action, max, windowSeconds, businessId = 
   try {
     await query('select public.check_rate_limit_for_actor($1, $2, $3, $4, $5)', [actorId, action, max, windowSeconds, businessId]);
   } catch (error) {
-    throw new HttpError(429, error.message || 'Rate limit exceeded. Please wait a moment and try again.');
+    // Only the database's own "rate limit exceeded" message is shown; anything else is a fault.
+    if (error.code !== 'P0001') throw error;
+    throw new HttpError(429, 'Too many attempts. Please wait a moment and try again.');
   }
 }
 
@@ -113,7 +115,8 @@ async function createUserHandler(req, res) {
         await client.query('delete from public.profiles where id = $1', [user.id]);
         await client.query('delete from auth.users where id = $1', [user.id]);
       });
-      throw new HttpError(502, `The invite email could not be sent: ${error.message}`);
+      console.error('[admin] invite email failed:', error.message);
+      throw new HttpError(502, 'The invite email could not be sent. Please check the email address and try again shortly.', 'email_send_failed');
     }
   }
   return send(req, res, 200, { profile, invited: inviteMode });
@@ -241,7 +244,8 @@ async function resendInviteHandler(req, res) {
   try {
     await sendInvite(user, { businessName: business?.business_name, invitedBy: actor.name, origin: req.headers.origin });
   } catch (error) {
-    throw new HttpError(502, `The invite email could not be sent: ${error.message}`);
+    console.error('[admin] invite email failed:', error.message);
+    throw new HttpError(502, 'The invite email could not be sent. Please check the email address and try again shortly.', 'email_send_failed');
   }
   return send(req, res, 200, { sent: true, email: target.email });
 }

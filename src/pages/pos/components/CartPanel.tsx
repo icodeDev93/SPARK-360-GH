@@ -4,12 +4,14 @@ import { useSalesLog } from '@/hooks/useSalesLog';
 import { useAuth } from '@/hooks/useAuth';
 import { useCustomers } from '@/hooks/useCustomers';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 import { calcLineItem, generateReceiptNo } from '@/services/salesService';
 import type { PaymentMethod, SalePriceLevel } from '@/types/erp';
 import ReceiptModal from './ReceiptModal';
 import CustomerSelectModal from './CustomerSelectModal';
 import { writeLog } from '@/lib/activityLog';
 import { maxQtyForCartItem, PRICE_LEVELS, type CartItem } from '../pricing';
+import { friendlyErrorMessage } from '@/lib/appErrors';
 
 interface CartPanelProps {
   items: CartItem[];
@@ -43,6 +45,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   const { currentUser } = useAuth();
   const { customers, addCustomer } = useCustomers();
   const { activeBusinessId } = useBusiness();
+  const { readOnly } = useSubscription();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [discount, setDiscount] = useState(0);
   const [showPaymentComplete, setShowPaymentComplete] = useState(false);
@@ -125,7 +128,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
       }
     } catch (error) {
       console.error(error);
-      setSaleError(error instanceof Error ? error.message : 'Sale could not be saved. Please try again.');
+      setSaleError(friendlyErrorMessage(error, 'Sale could not be saved. Please try again.'));
     } finally {
       setProcessingSale(false);
     }
@@ -214,7 +217,9 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                     ))}
                   </select>
                   <p className="mt-1 text-[10px] text-slate-400">
-                    {item.stockUnitsPerQty} stock unit{item.stockUnitsPerQty !== 1 ? 's' : ''} per {item.priceLevel.toLowerCase()}
+                    {item.madeToOrder
+                      ? 'Made to order'
+                      : `${item.stockUnitsPerQty} stock unit${item.stockUnitsPerQty !== 1 ? 's' : ''} per ${item.priceLevel.toLowerCase()}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 flex-shrink-0">
@@ -301,9 +306,9 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             </div>
             <button
               onClick={handleCreditSale}
-              disabled={items.length === 0 || processingSale}
+              disabled={items.length === 0 || processingSale || readOnly}
               className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
-                items.length === 0 || processingSale
+                items.length === 0 || processingSale || readOnly
                   ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                   : paymentMethod === 'Credit'
                   ? 'bg-violet-600 border-violet-600 text-white'
@@ -321,15 +326,16 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
           {/* Complete Sale */}
           <button
             onClick={handleCompleteSale}
-            disabled={items.length === 0 || processingSale}
+            disabled={items.length === 0 || processingSale || readOnly}
+            title={readOnly ? (currentUser?.role === 'cashier' ? 'Sales are paused for now. Please speak to your manager.' : 'This business is read-only until the subscription is renewed.') : undefined}
             className={`w-full py-4 rounded-xl font-bold text-base transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 ${
-              items.length === 0 || processingSale
+              items.length === 0 || processingSale || readOnly
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white'
             }`}
           >
-            <i className={`${paymentMethod === 'Credit' ? 'ri-file-list-3-line' : 'ri-check-line'} text-lg`}></i>
-            {paymentMethod === 'Credit' ? 'Create Invoice' : 'Complete Sale'}
+            <i className={`${readOnly ? 'ri-lock-line' : paymentMethod === 'Credit' ? 'ri-file-list-3-line' : 'ri-check-line'} text-lg`}></i>
+            {readOnly ? 'Read-only' : paymentMethod === 'Credit' ? 'Create Invoice' : 'Complete Sale'}
           </button>
         </div>
       </div>

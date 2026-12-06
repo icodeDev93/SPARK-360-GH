@@ -226,9 +226,13 @@ export default function InventoryReport() {
                         <span className="bg-slate-100 text-slate-600 text-xs font-semibold px-2.5 py-1 rounded-full">{item.category}</span>
                       </td>
                       <td className="px-4 py-3.5">
+                        {item.trackStock === false ? (
+                          <span className="text-xs font-semibold text-sky-700">Made to order</span>
+                        ) : (
                         <span className={`text-sm font-bold font-mono ${item.currentStock === 0 ? 'text-red-500' : item.stockStatus === 'LOW' ? 'text-amber-600' : 'text-slate-800'}`}>
                           {item.currentStock}
                         </span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="text-slate-400 text-sm font-mono">{item.reorderLevel}</span>

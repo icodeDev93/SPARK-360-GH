@@ -12,6 +12,8 @@ export const config = {
   port: Number(process.env.PORT ?? 3020),
   host: process.env.HOST ?? '127.0.0.1',
   publicUrl,
+  // Where platform admins open the admin console (links in admin emails).
+  adminUrl: (process.env.ADMIN_URL ?? publicUrl).replace(/\/+$/, ''),
   databaseUrl: required('DATABASE_URL'),
   jwtSecret: required('JWT_SECRET'),
   accessTokenTtl: Number(process.env.ACCESS_TOKEN_TTL ?? 3600),

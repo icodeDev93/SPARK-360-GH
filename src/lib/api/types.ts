@@ -1,9 +1,12 @@
 export interface ApiError {
+  /** Safe to show on screen (see errors.ts). */
   message: string;
   code: string;
   details: string;
   hint: string;
   status?: number;
+  /** The original technical text, for logs and checks. Never show it to people. */
+  raw?: string;
 }
 
 export interface ApiResult<T = any> {
@@ -38,11 +41,14 @@ export type AuthEvent = 'INITIAL_SESSION' | 'SIGNED_IN' | 'SIGNED_OUT' | 'TOKEN_
 export class AuthError extends Error {
   status: number;
   code: string;
+  /** The original text from the server, for logs. */
+  raw: string;
 
-  constructor(message: string, status = 400, code = '') {
+  constructor(message: string, status = 400, code = '', raw = message) {
     super(message);
     this.status = status;
     this.code = code;
+    this.raw = raw;
     this.name = 'AuthError';
   }
 }

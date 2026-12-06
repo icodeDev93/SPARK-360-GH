@@ -1,3 +1,5 @@
+import { GENERIC_ERROR, userErrorMessage } from './api/errors';
+
 export type AppErrorLevel = 'error' | 'warning' | 'info';
 
 export interface AppErrorNotice {
@@ -11,30 +13,12 @@ const EVENT_NAME = 'bizzyapp:operational-error';
 let lastKey = '';
 let lastAt = 0;
 
-export function friendlyErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.') {
-  const raw = error instanceof Error
-    ? error.message
-    : typeof error === 'object' && error && 'message' in error
-      ? String((error as { message?: unknown }).message ?? '')
-      : String(error ?? '');
-  const message = raw.trim();
-  if (!message) return fallback;
-  if (/jwt|token.*expired|invalid.*session|not authenticated/i.test(message)) {
-    return 'Your session has expired. Sign in again to continue.';
-  }
-  if (/failed to fetch|network|load failed|fetch/i.test(message)) {
-    return 'The server could not be reached. Check your internet connection and try again.';
-  }
-  if (/row-level security|permission denied|not allowed|unauthorized|forbidden/i.test(message)) {
-    return 'You do not have permission to complete this action for the selected business.';
-  }
-  if (/duplicate key|already exists|unique constraint/i.test(message)) {
-    return 'A record with these details already exists.';
-  }
-  if (/timeout|timed out/i.test(message)) {
-    return 'The request took too long. Please try again.';
-  }
-  return message.length <= 220 ? message : fallback;
+/**
+ * A clean, human message for any error. Database and server details, and browser exceptions,
+ * never reach the screen; see lib/api/errors.ts for the rules.
+ */
+export function friendlyErrorMessage(error: unknown, fallback = GENERIC_ERROR) {
+  return userErrorMessage(error, fallback);
 }
 
 export function reportAppError(

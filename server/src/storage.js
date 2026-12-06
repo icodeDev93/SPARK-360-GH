@@ -13,6 +13,10 @@ export const BUCKETS = {
   'store-logos': { ...IMAGE, maxBytes: 2 * 1024 * 1024 },
   'profile-images': { ...IMAGE, maxBytes: 2 * 1024 * 1024, ownFolder: true },
   'expense-proofs': { exts: [...IMAGE.exts, 'pdf'], mimes: [...IMAGE.mimes, 'application/pdf'], maxBytes: 5 * 1024 * 1024 },
+  // Subscription payment proofs: each owner uploads into their own folder (checked again by the database).
+  'payment-proofs': { exts: [...IMAGE.exts, 'pdf'], mimes: [...IMAGE.mimes, 'application/pdf'], maxBytes: 5 * 1024 * 1024, ownFolder: true },
+  // Files sent in support conversations (owners and platform admins), each person in their own folder.
+  'support-files': { exts: [...IMAGE.exts, 'pdf'], mimes: [...IMAGE.mimes, 'application/pdf'], maxBytes: 5 * 1024 * 1024, ownFolder: true },
 };
 
 function resolveTarget(bucket, rawPath, userId) {

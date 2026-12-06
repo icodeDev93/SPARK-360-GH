@@ -80,30 +80,42 @@ export class RealtimeHub {
     for (const channel of [...this.channels]) this.remove(channel);
   }
 
-  private sendSubscriptions(channel: RealtimeChannel) {
+  /** Sends on the given socket only, and only once it is open. */
+  private sendSubscriptions(channel: RealtimeChannel, ws: WebSocket | null = this.ws) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     for (const [id, { filter }] of channel.bindings) {
-      this.ws?.send(JSON.stringify({ type: 'subscribe', id, table: filter.table, event: filter.event ?? '*', filter: filter.filter ?? '' }));
+      ws.send(JSON.stringify({ type: 'subscribe', id, table: filter.table, event: filter.event ?? '*', filter: filter.filter ?? '' }));
     }
   }
 
   private async connect() {
     if (this.connecting || (this.ws && this.ws.readyState <= WebSocket.OPEN) || typeof WebSocket === 'undefined') return;
-    const token = await this.auth.accessToken();
-    if (!token || !this.channels.size) return; // connects after sign-in
+    // Claim the connection before waiting for the token: several channels subscribe in the same
+    // moment when a page opens, and each would otherwise start its own socket.
     this.connecting = true;
+    let token: string | null | undefined;
+    try {
+      token = await this.auth.accessToken();
+    } catch {
+      token = null;
+    }
+    if (!this.connecting) return; // signed out or disconnected while waiting
+    if (!token || !this.channels.size) { this.connecting = false; return; } // connects after sign-in
     const ws = new WebSocket(`${this.wsUrl}?token=${encodeURIComponent(token)}`);
     this.ws = ws;
     const pending = new Map<string, RealtimeChannel>();
 
     ws.onopen = () => {
+      if (this.ws !== ws) { ws.close(1000, 'replaced'); return; } // an older socket that was replaced
       this.connecting = false;
       this.retry = 0;
       for (const channel of this.channels) {
         for (const id of channel.bindings.keys()) pending.set(id, channel);
-        this.sendSubscriptions(channel);
+        this.sendSubscriptions(channel, ws);
       }
     };
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       let msg: any;
       try { msg = JSON.parse(String(event.data)); } catch { return; }
       if (msg.type === 'subscribed') {
@@ -120,8 +132,9 @@ export class RealtimeHub {
       }
     };
     ws.onclose = () => {
+      if (this.ws !== ws) return; // an older socket closing changes nothing
       this.connecting = false;
-      if (this.ws === ws) this.ws = null;
+      this.ws = null;
       if (this.channels.size && this.auth.currentSession()) this.scheduleReconnect();
     };
     ws.onerror = () => { /* onclose follows */ };

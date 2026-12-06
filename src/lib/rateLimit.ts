@@ -1,3 +1,4 @@
+import { userErrorMessage } from './api/errors';
 type ClientRateLimitRule = {
   maxRequests: number;
   windowMs: number;
@@ -49,5 +50,5 @@ export function rateLimitErrorMessage(error: unknown) {
   if (/rate limit exceeded/i.test(message)) {
     return 'Too many attempts. Please wait a moment and try again.';
   }
-  return message;
+  return userErrorMessage(message);
 }

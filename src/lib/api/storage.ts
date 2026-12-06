@@ -1,6 +1,8 @@
 import type { AuthClient } from './auth';
 
-export interface StorageError { message: string; statusCode?: string }
+import { NETWORK_ERROR, serverErrorMessage } from './errors';
+
+export interface StorageError { message: string; statusCode?: string; raw?: string }
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
@@ -31,10 +33,10 @@ class BucketClient {
         body: file,
       });
       const json = await response.json().catch(() => ({}));
-      if (!response.ok) return { data: null, error: { message: json.message ?? 'Upload failed.', statusCode: String(response.status) } as StorageError };
+      if (!response.ok) return { data: null, error: { message: serverErrorMessage(json.message ?? 'Upload failed.', response.status), statusCode: String(response.status), raw: json.message } as StorageError };
       return { data: { path: json.path as string, fullPath: json.Key as string }, error: null };
     } catch (e) {
-      return { data: null, error: { message: e instanceof Error ? e.message : 'Upload failed.' } as StorageError };
+      return { data: null, error: { message: NETWORK_ERROR, raw: e instanceof Error ? e.message : String(e) } as StorageError };
     }
   }
 
@@ -52,10 +54,10 @@ class BucketClient {
         body: JSON.stringify({ prefixes: paths }),
       });
       const json = await response.json().catch(() => ({}));
-      if (!response.ok) return { data: null, error: { message: json.message ?? 'Delete failed.', statusCode: String(response.status) } as StorageError };
+      if (!response.ok) return { data: null, error: { message: serverErrorMessage(json.message ?? 'Delete failed.', response.status), statusCode: String(response.status), raw: json.message } as StorageError };
       return { data: json, error: null };
     } catch (e) {
-      return { data: null, error: { message: e instanceof Error ? e.message : 'Delete failed.' } as StorageError };
+      return { data: null, error: { message: NETWORK_ERROR, raw: e instanceof Error ? e.message : String(e) } as StorageError };
     }
   }
 }

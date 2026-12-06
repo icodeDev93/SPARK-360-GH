@@ -2,6 +2,8 @@ import type { SaleRecord } from '@/hooks/useSalesLog';
 import type { ExpenseRecord, InventoryItem, InvoiceRecord } from '@/types/erp';
 import { inventoryItems } from '@/mocks/inventory';
 import { printHtml } from '@/lib/printDocument';
+import { logActivity } from '@/lib/activityLog';
+import { downloadsAllowed } from '@/lib/readOnlyGate';
 import { cleanExportText, type ExportBusinessDetails } from '@/lib/exportRecords';
 import { calcRetailStockValue, calcStockValue } from '@/services/inventoryService';
 
@@ -63,7 +65,10 @@ function withBusinessCsvHeader(csv: string, business?: ExportBusinessDetails): s
   return `${rows.map((row) => row.map(escapeCSV).join(',')).join('\n')}\n${csv}`;
 }
 
-function downloadCSV(filename: string, csv: string): void {
+/** Downloads a CSV and records it in the Activity Log ("Exported Sales report (This month) as CSV, 42 rows"). */
+function downloadCSV(filename: string, csv: string, report: string, label: string, rowCount: number): void {
+  if (!downloadsAllowed()) return;
+  logActivity({ category: 'reports', action: 'export', description: `Exported ${report} (${label}) as CSV, ${rowCount} ${rowCount === 1 ? 'row' : 'rows'}` });
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -92,7 +97,7 @@ export function exportSalesCSV(sales: SaleRecord[], label: string, business?: Ex
     s.paymentMethod,
     s.status,
   ]);
-  downloadCSV(`sales-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`sales-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Sales report', label, rows.length);
 }
 
 export function exportCustomerReceivablesCSV(invoices: InvoiceRecord[], label: string, business?: ExportBusinessDetails): void {
@@ -116,7 +121,7 @@ export function exportCustomerReceivablesCSV(invoices: InvoiceRecord[], label: s
     creditInvoices.reduce((sum, inv) => sum + inv.balanceDue, 0).toFixed(2),
     '',
   ]);
-  downloadCSV(`customer-receivables-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`customer-receivables-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Customer receivables report', label, rows.length);
 }
 
 // ─── Products CSV ────────────────────────────────────────────────────────────
@@ -162,7 +167,7 @@ export function exportProductsCSV(sales: SaleRecord[], label: string, business?:
       p.revenue > 0 ? ((p.profit / p.revenue) * 100).toFixed(1) : '0.0',
     ]);
 
-  downloadCSV(`products-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`products-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Products report', label, rows.length);
 }
 
 export function exportInventoryCSV(items: InventoryItem[], label: string, business?: ExportBusinessDetails): void {
@@ -201,7 +206,7 @@ export function exportInventoryCSV(items: InventoryItem[], label: string, busine
       item.stockStatus,
     ];
   });
-  downloadCSV(`inventory-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`inventory-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Inventory report', label, rows.length);
 }
 
 // ─── Expenses CSV ────────────────────────────────────────────────────────────
@@ -216,7 +221,7 @@ export function exportExpensesCSV(expenses: ExpenseRecord[], label: string, busi
     e.paidBy,
     e.notes,
   ]);
-  downloadCSV(`expenses-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`expenses-report-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Expenses report', label, rows.length);
 }
 
 // ─── Profit Summary CSV ──────────────────────────────────────────────────────
@@ -258,7 +263,7 @@ export function exportProfitCSV(
     ['Net Profit', netProfit.toFixed(2)],
     ['Net Margin (%)', totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '0.0'],
   ];
-  downloadCSV(`profit-summary-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business));
+  downloadCSV(`profit-summary-${label}.csv`, withBusinessCsvHeader(buildCSV(headers, rows), business), 'Profit summary', label, rows.length);
 }
 
 // ─── PDF Print ───────────────────────────────────────────────────────────────
@@ -966,5 +971,5 @@ export function printAnalyticsPDF(
 </body>
 </html>`;
 
-  printHtml(html, { title: `${tab} Report`, windowFeatures: 'width=1050,height=820' });
+  printHtml(html, { title: `${tab} Report`, windowFeatures: 'width=1050,height=820', activity: `Printed ${tab} report (${label})` });
 }

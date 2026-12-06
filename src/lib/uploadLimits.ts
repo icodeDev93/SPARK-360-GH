@@ -29,6 +29,13 @@ export const UPLOAD_LIMITS = {
     acceptInput: 'image/jpeg,image/png,image/webp,application/pdf',
     description: 'JPEG, PNG, WebP or PDF, up to 5 MB.',
   },
+  paymentProof: {
+    maxBytes: 5 * MB,
+    label: '5 MB',
+    accept: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+    acceptInput: 'image/jpeg,image/png,image/webp,application/pdf',
+    description: 'JPEG, PNG, WebP or PDF, up to 5 MB.',
+  },
 } as const;
 
 export type UploadLimitKey = keyof typeof UPLOAD_LIMITS;

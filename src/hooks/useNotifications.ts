@@ -82,7 +82,7 @@ export function useNotifications() {
       const [invRes, poRes, salesRes] = await Promise.all([
         api
           .from('inventory')
-          .select('product_code,product_name,category_name,current_stock,reorder_level,expiry_date,image_url')
+          .select('product_code,product_name,category_name,current_stock,reorder_level,expiry_date,image_url,track_stock')
           .eq('business_id', activeBusinessId),
         api
           .from('purchases')
@@ -100,7 +100,8 @@ export function useNotifications() {
 
       // ── Stock level alerts ──────────────────────────────────────────────────
       for (const i of invRes.data ?? []) {
-        if (i.current_stock > i.reorder_level) continue;
+        // Made-to-order dishes have no stock to run low on.
+        if (i.track_stock === false || i.current_stock > i.reorder_level) continue;
         const ratio = i.reorder_level > 0 ? i.current_stock / i.reorder_level : 0;
         const sev: NotifSeverity =
           i.current_stock === 0 || ratio <= 0.3 ? 'critical' : ratio <= 0.6 ? 'warning' : 'info';

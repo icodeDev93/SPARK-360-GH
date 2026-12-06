@@ -9,7 +9,9 @@ import { verifyAccessToken } from './tokens.js';
 
 const WATCHED = new Set(['bank_deposits', 'banks', 'business_role_permissions', 'credit_payments', 'customers',
   'expense_categories', 'expenses', 'inventory', 'inventory_categories', 'profiles', 'purchases', 'receipts',
-  'sale_items', 'sales', 'suppliers', 'user_logs']);
+  'sale_items', 'sales', 'suppliers', 'user_logs',
+  // In-app notifications (admin alerts, support replies): each goes only to the person it is for.
+  'app_notifications']);
 
 const clients = new Set(); // { ws, userId, exp, subs: Map<id, {table, event, filter}>, businesses: Set, loadedAt }
 
@@ -63,6 +65,8 @@ async function dispatch(note) {
     // Access check
     if (table === 'profiles') {
       if (subject.id !== c.userId) continue;
+    } else if (table === 'app_notifications') {
+      if (subject.user_id !== c.userId) continue;
     } else {
       if (!businessId) continue;
       try { await refreshAccess(c); } catch { continue; }

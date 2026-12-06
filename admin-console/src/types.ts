@@ -1,5 +1,7 @@
 export type BusinessStatus = 'pending' | 'active' | 'inactive' | 'archived';
 
+export type BusinessType = 'general' | 'restaurant';
+
 export type BusinessRow = {
   id: string;
   owner_id: string;
@@ -13,6 +15,7 @@ export type BusinessRow = {
   archived_at: string | null;
   created_at: string;
   updated_at?: string | null;
+  business_type?: BusinessType | null;
 };
 
 export type ProfileRow = {

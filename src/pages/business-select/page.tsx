@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ROLE_LABELS, useAuth, type UserRole } from '@/hooks/useAuth';
-import { useBusiness, type BusinessRecord } from '@/contexts/BusinessContext';
+import { BUSINESS_TYPES, businessTypeLabel, useBusiness, type BusinessRecord, type BusinessType } from '@/contexts/BusinessContext';
 import { api } from '@/lib/api';
 import { sanitizeText } from '@/lib/sanitize';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
@@ -9,6 +9,10 @@ import { reportAppError } from '@/lib/appErrors';
 import { useNotifications } from '@/hooks/useNotifications';
 import NotificationsDropdown from '@/components/feature/NotificationsDropdown';
 import { BrandMark } from '@/components/feature/AuthShell';
+import SubscriptionBanner from '@/components/feature/SubscriptionBanner';
+import { useSubscription } from '@/contexts/SubscriptionContext';
+import { plural } from '@/lib/subscription';
+import SupportButton from '@/components/feature/SupportButton';
 
 interface BusinessStats {
   revenue: number;
@@ -41,7 +45,7 @@ const relativeTime = (iso: string | null) => {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 };
 
-const defaultForm = { businessName: '', address: '' };
+const defaultForm: { businessName: string; address: string; businessType: BusinessType | '' } = { businessName: '', address: '', businessType: '' };
 
 export default function BusinessSelectPage() {
   const navigate = useNavigate();
@@ -56,6 +60,7 @@ export default function BusinessSelectPage() {
     createBusiness,
     updateBusiness,
     archiveBusiness,
+    canChooseBusiness,
   } = useBusiness();
   const { showFeedback } = useFeedbackModal();
   const { notifications, dismiss, dismissCategory, markRead, unreadCount, criticalCount } = useNotifications();
@@ -77,6 +82,15 @@ export default function BusinessSelectPage() {
 
   const isOwner = currentUser?.role === 'owner';
   const canManageBusiness = currentUser?.role === 'owner';
+  const { notice } = useSubscription();
+  const isAccountOwner = notice?.is_owner ?? isOwner;
+  const businessLimit = notice?.max_businesses ?? null;
+  const atBusinessLimit = businessLimit != null && (notice?.businesses_used ?? 0) >= businessLimit;
+  const subscriptionReadOnly = notice?.state === 'read_only';
+  const cannotAddBusiness = atBusinessLimit || subscriptionReadOnly;
+  const addBusinessBlockedText = subscriptionReadOnly
+    ? 'Your subscription has ended. Renew it to add a business.'
+    : `Your plan allows ${plural(businessLimit ?? 0, 'business', 'businesses')}. Upgrade to add another.`;
 
   useEffect(() => {
     void refreshBusinesses();
@@ -208,17 +222,19 @@ export default function BusinessSelectPage() {
 
   const resetForm = () => { setForm(defaultForm); setError(''); setSaving(false); setEditingBusiness(null); setShowCreate(false); };
   const openCreate = () => { setForm(defaultForm); setError(''); setEditingBusiness(null); setShowCreate(true); };
-  const openEdit = (b: BusinessRecord) => { setForm({ businessName: b.businessName, address: b.address }); setError(''); setEditingBusiness(b); setShowCreate(true); setMenuBusinessId(null); };
+  const openEdit = (b: BusinessRecord) => { setForm({ businessName: b.businessName, address: b.address, businessType: b.businessType }); setError(''); setEditingBusiness(b); setShowCreate(true); setMenuBusinessId(null); };
 
   const handleSave = async () => {
     const businessName = sanitizeText(form.businessName);
     const address = sanitizeText(form.address);
     if (!businessName) { setError('Business name is required.'); return; }
     if (!address) { setError('Business address is required.'); return; }
+    if (!form.businessType) { setError('Choose the type of business.'); return; }
     setSaving(true);
+    const businessType = form.businessType;
     const result = editingBusiness
-      ? await updateBusiness(editingBusiness.id, { businessName, address })
-      : await createBusiness({ businessName, address });
+      ? await updateBusiness(editingBusiness.id, { businessName, address, businessType })
+      : await createBusiness({ businessName, address, businessType });
     setSaving(false);
     if (!result.success) { setError(result.error ?? 'Unable to save business.'); return; }
     showFeedback({
@@ -261,6 +277,31 @@ export default function BusinessSelectPage() {
   ];
 
   if (!sessionLoading && !currentUser) return <Navigate to="/login" replace />;
+
+  // Staff who have nothing to choose go straight into their business: cashiers, and managers with
+  // one active business. A manager with 2 or more active businesses keeps the list.
+  if (currentUser && canChooseBusiness !== true) {
+    if (canChooseBusiness === false && activeBusinessId && !loading) return <Navigate to="/" replace />;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[rgb(var(--page-bg))] p-6">
+        {loading || canChooseBusiness === null ? (
+          <i className="ri-loader-4-line animate-spin text-indigo-600 text-2xl" aria-label="Loading"></i>
+        ) : (
+          <div className="max-w-sm text-center">
+            <BrandMark className="w-10 h-10 mx-auto" />
+            <h1 className="mt-4 text-slate-900 font-display text-lg font-bold">No business available</h1>
+            <p className="mt-1.5 text-sm text-slate-500">
+              {loadError || 'Your business isn’t available right now. Please speak to your manager or the business owner.'}
+            </p>
+            <div className="mt-5 flex justify-center gap-2">
+              <button type="button" onClick={() => void refreshBusinesses()} className="h-9 px-4 rounded-lg bg-indigo-600 text-white text-xs font-bold cursor-pointer">Try again</button>
+              <button type="button" onClick={logout} className="h-9 px-4 rounded-lg border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Sign out</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`business-select-page min-h-screen bg-[rgb(var(--page-bg))] ${isDark ? 'business-select-dark' : ''}`}>
@@ -310,6 +351,17 @@ export default function BusinessSelectPage() {
               />
             )}
           </div>
+          <SupportButton />
+          {isAccountOwner && (
+            <button
+              type="button"
+              onClick={() => navigate('/subscription')}
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            >
+              <i className="ri-vip-crown-2-line text-base text-indigo-600" aria-hidden="true"></i>
+              Subscription
+            </button>
+          )}
           <div className="h-6 w-px bg-slate-100 mx-1"></div>
           <div className="flex items-center gap-2">
             <div className={`w-8 h-8 rounded-full ${currentUser?.avatarColor ?? 'bg-slate-400'} text-white flex items-center justify-center text-xs font-bold overflow-hidden`}>
@@ -333,6 +385,8 @@ export default function BusinessSelectPage() {
             <h1 className="text-slate-950 font-display text-[26px] font-bold leading-tight">Your businesses</h1>
             <p className="text-slate-500 text-sm mt-1">Select a business to manage, or create a new one.</p>
           </div>
+
+          <SubscriptionBanner scope="owner" className="mb-6" />
 
           {/* KPI cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -363,7 +417,8 @@ export default function BusinessSelectPage() {
             {isOwner && (
               <button
                 type="button"
-                onClick={openCreate}
+                onClick={cannotAddBusiness ? () => navigate('/subscription') : openCreate}
+                title={cannotAddBusiness ? addBusinessBlockedText : undefined}
                 className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 h-10 rounded-lg text-sm font-semibold whitespace-nowrap cursor-pointer"
               >
                 <i className="ri-add-line text-base"></i>
@@ -497,10 +552,12 @@ export default function BusinessSelectPage() {
                                 <i className="ri-team-line text-indigo-600"></i>
                                 Manage members
                               </button>
-                              <button type="button" disabled className="w-full px-3 py-2.5 flex items-center gap-3 text-sm text-slate-400 cursor-not-allowed">
-                                <i className="ri-star-line"></i>
-                                Business Subscription
-                              </button>
+                              {isAccountOwner && (
+                                <button type="button" onClick={() => { setMenuBusinessId(null); navigate('/subscription'); }} className="w-full px-3 py-2.5 flex items-center gap-3 text-sm text-slate-700 hover:bg-slate-50">
+                                  <i className="ri-vip-crown-2-line text-indigo-600"></i>
+                                  Subscription
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleSelect(business)}
@@ -539,6 +596,10 @@ export default function BusinessSelectPage() {
                       )}
                     </div>
                     <p className="text-[13px] text-teal-600 mt-1 line-clamp-2 leading-5 min-h-[38px]">{business.address}</p>
+                    <p className="text-[11px] text-slate-500 -mt-1 mb-1 flex items-center gap-1">
+                      <i className={business.businessType === 'restaurant' ? 'ri-restaurant-2-line' : 'ri-store-2-line'}></i>
+                      {businessTypeLabel(business.businessType)}
+                    </p>
 
                     {/* Footer */}
                     <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
@@ -555,14 +616,17 @@ export default function BusinessSelectPage() {
               {isOwner && (
                 <button
                   type="button"
-                  onClick={openCreate}
+                  onClick={cannotAddBusiness ? () => navigate('/subscription') : openCreate}
                   className="rounded-2xl border border-dashed border-slate-300 bg-white/60 hover:bg-white hover:border-indigo-300 transition-all flex flex-col items-center justify-center text-center px-6 py-14"
                 >
                   <div className="w-10 h-10 rounded-xl bg-slate-50 text-slate-400 flex items-center justify-center mb-3">
-                    <i className="ri-add-line text-xl"></i>
+                    <i className={`${cannotAddBusiness ? 'ri-lock-line' : 'ri-add-line'} text-xl`}></i>
                   </div>
                   <p className="text-slate-800 text-[13px] font-bold">Add New Business</p>
-                  <p className="text-slate-400 text-xs mt-1">Connect another business to your account</p>
+                  <p className="text-slate-400 text-xs mt-1">
+                    {cannotAddBusiness ? addBusinessBlockedText : 'Connect another business to your account'}
+                  </p>
+                  {cannotAddBusiness && isAccountOwner && <p className="text-indigo-600 text-xs font-bold mt-2">View plans</p>}
                 </button>
               )}
             </div>
@@ -598,6 +662,36 @@ export default function BusinessSelectPage() {
               placeholder="Enter the business address"
               maxLength={240}
             />
+            <p className="block text-sm font-semibold text-slate-700 mb-1.5 mt-4">Type of business</p>
+            {editingBusiness && editingBusiness.status !== 'pending' ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5">
+                <p className="text-sm font-semibold text-slate-800">{businessTypeLabel(editingBusiness.businessType)}</p>
+                <p className="text-xs text-slate-500 mt-0.5">This can't be changed after approval. Contact Support to change it.</p>
+              </div>
+            ) : (
+              <div role="radiogroup" aria-label="Type of business" className="grid gap-2">
+                {BUSINESS_TYPES.map((type) => {
+                  const selected = form.businessType === type.value;
+                  return (
+                    <button
+                      key={type.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setForm((prev) => ({ ...prev, businessType: type.value }))}
+                      className={`flex items-start gap-3 text-left rounded-lg border px-4 py-2.5 cursor-pointer transition-colors ${selected ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}
+                    >
+                      <i className={`${type.value === 'restaurant' ? 'ri-restaurant-2-line' : 'ri-store-2-line'} text-lg mt-0.5 ${selected ? 'text-indigo-600' : 'text-slate-400'}`}></i>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-slate-800">{type.label}</span>
+                        <span className="block text-xs text-slate-500">{type.examples}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+                <p className="text-xs text-slate-500">You can change this until the business is approved. After that, contact Support to change it.</p>
+              </div>
+            )}
             <div className="flex gap-3 mt-6">
               <button type="button" onClick={resetForm} className="flex-1 border border-slate-200 rounded-lg py-2.5 text-sm font-semibold text-slate-600">
                 Cancel
@@ -605,7 +699,7 @@ export default function BusinessSelectPage() {
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saving || !form.businessName.trim() || !form.address.trim()}
+                disabled={saving || !form.businessName.trim() || !form.address.trim() || !form.businessType}
                 className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg py-2.5 text-sm font-bold"
               >
                 {saving ? 'Saving...' : 'Save Details'}

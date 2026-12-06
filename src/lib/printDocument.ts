@@ -1,3 +1,6 @@
+import { downloadsAllowed } from './readOnlyGate';
+import { logActivity } from './activityLog';
+
 export function escapePrintHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -11,6 +14,8 @@ type PrintHtmlOptions = {
   title?: string;
   windowFeatures?: string;
   autoClose?: boolean;
+  /** What was printed, for the Activity Log, e.g. "Printed receipt R-0042 (₵120.00)". */
+  activity?: string;
 };
 
 const PRINT_SCRIPT = (autoClose: boolean) => `
@@ -46,6 +51,7 @@ const PRINT_SCRIPT = (autoClose: boolean) => `
 <\/script>`;
 
 export function printHtml(html: string, options: PrintHtmlOptions = {}): boolean {
+  if (!downloadsAllowed()) return false;
   const win = window.open('', '_blank', options.windowFeatures ?? 'width=900,height=820');
   if (!win) {
     window.alert('Printing was blocked by the browser. Please allow popups for this app and try again.');
@@ -61,5 +67,6 @@ export function printHtml(html: string, options: PrintHtmlOptions = {}): boolean
   win.document.write(finalHtml);
   win.document.close();
   if (options.title) win.document.title = options.title;
+  if (options.activity) logActivity({ category: 'reports', action: 'print', description: options.activity });
   return true;
 }

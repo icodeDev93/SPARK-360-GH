@@ -7,6 +7,7 @@ import { storageRoutes } from './storage.js';
 import { adminRoutes } from './admin.js';
 import { attachRealtime, realtimeStats } from './realtime.js';
 import { verifyMailTransport } from './mail.js';
+import { startSubscriptionJobs } from './subscriptions.js';
 
 const exact = new Map();
 const prefixes = [];
@@ -17,7 +18,8 @@ for (const [key, handler] of Object.entries({ ...authRoutes, ...storageRoutes, .
 }
 
 async function health(req, res) {
-  const db = await pool.query('select 1').then(() => 'ok', (e) => `error: ${e.message}`);
+  // Public endpoint: say whether the database is reachable, never why not.
+  const db = await pool.query('select 1').then(() => 'ok', (e) => { console.error('[health] database check failed:', e.message); return 'error'; });
   return send(req, res, db === 'ok' ? 200 : 503, { status: db === 'ok' ? 'ok' : 'degraded', db, ...realtimeStats() });
 }
 
@@ -36,8 +38,14 @@ const server = http.createServer(async (req, res) => {
     await handler(req, res, url);
   } catch (error) {
     if (res.headersSent) { res.end(); return; }
-    if (error instanceof HttpError) {
+    // 4xx messages are written for people. 5xx are faults: log them, send a general message,
+    // except the few written on purpose for people (they carry a code, e.g. email_send_failed).
+    if (error instanceof HttpError && (error.status < 500 || error.code)) {
       return send(req, res, error.status, { error: error.message, message: error.message, code: error.code });
+    }
+    if (error instanceof HttpError) {
+      console.error(`[api] ${req.method} ${url.pathname} failed:`, error.message);
+      return send(req, res, error.status, { error: 'Something went wrong. Please try again.', message: 'Something went wrong. Please try again.' });
     }
     console.error(`[api] ${req.method} ${url.pathname} failed:`, error);
     return send(req, res, 500, { error: 'Something went wrong. Please try again.', message: 'Something went wrong. Please try again.' });
@@ -50,6 +58,7 @@ server.listen(config.port, config.host, async () => {
   console.log(`[api] GeoStella API listening on http://${config.host}:${config.port}`);
   try { console.log(`[api] email: ${await verifyMailTransport()}`); }
   catch (error) { console.error('[api] email check failed:', error.message); }
+  startSubscriptionJobs();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

@@ -48,12 +48,20 @@ const SYSTEM_ITEMS: NavItem[] = [
 
 export default function Sidebar() {
   const { hasPermission, currentUser } = useAuth();
-  const { businesses, activeBusinessId, activeBusiness, selectBusiness } = useBusiness();
+  const { businesses, activeBusinessId, activeBusiness, selectBusiness, canChooseBusiness } = useBusiness();
   const { isOpen, isCollapsed, close, toggleCollapsed } = useSidebar();
   const navigate = useNavigate();
 
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const groups = NAV_GROUPS
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || hasPermission(item.permission)) }))
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => !item.permission || hasPermission(item.permission))
+        .map((item) => (isRestaurant && item.path === '/inventory'
+          ? { ...item, label: 'Menu & Stock', icon: 'ri-restaurant-2-line' }
+          : item)),
+    }))
     .filter((group) => group.items.length > 0);
   const systemItems: NavItem[] = [
     ...SYSTEM_ITEMS.filter((item) => !item.permission || hasPermission(item.permission)),
@@ -62,7 +70,10 @@ export default function Sidebar() {
   if (systemItems.length > 0) groups.push({ label: 'System', items: systemItems });
 
   const activeMemberships = businesses.filter((business) => business.status === 'active');
-  const canReturnToBusinessSelection = Boolean(currentUser && activeMemberships.length > 1);
+  // Owners and managers (in any of their businesses) can always go back to the business list;
+  // people who are only cashiers stay in their business.
+  const canReturnToBusinessSelection = canChooseBusiness === true;
+  const canSwitchHere = canReturnToBusinessSelection && activeMemberships.length > 1;
   const businessName = activeBusiness?.businessName ?? 'Select Business';
   const businessInitials = businessName
     .split(/\s+/)
@@ -154,9 +165,24 @@ export default function Sidebar() {
           ))}
         </nav>
 
+        {canReturnToBusinessSelection && isCollapsed && (
+          <div className="hidden lg:flex justify-center p-3 border-t border-white/15">
+            <button
+              type="button"
+              onClick={handleViewBusinesses}
+              title="Back to all businesses"
+              aria-label="Back to all businesses"
+              className="w-10 h-10 flex items-center justify-center rounded-lg text-indigo-50 hover:bg-white/15 hover:text-white cursor-pointer"
+            >
+              <i className="ri-building-4-line text-lg"></i>
+            </button>
+          </div>
+        )}
+
         {canReturnToBusinessSelection && (
           <div className={`p-3 border-t border-white/15 ${hideWhenCollapsed}`}>
             <div className="rounded-xl bg-white/10 ring-1 ring-inset ring-white/15 p-2.5">
+              {canSwitchHere && <>
               <label htmlFor="sidebar-business" className="eyebrow block px-1 mb-1.5 !text-indigo-100/90">Business</label>
               <div className="relative">
                 <select
@@ -171,13 +197,14 @@ export default function Sidebar() {
                 </select>
                 <i className="ri-expand-up-down-line absolute right-2.5 top-1/2 -translate-y-1/2 text-indigo-100 text-sm pointer-events-none"></i>
               </div>
+              </>}
               <button
                 type="button"
                 onClick={handleViewBusinesses}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg h-8 text-[12.5px] font-semibold text-indigo-50 hover:bg-white/10 hover:text-white cursor-pointer"
+                className={`${canSwitchHere ? 'mt-2' : ''} w-full flex items-center justify-center gap-1.5 rounded-lg h-8 text-[12.5px] font-semibold text-indigo-50 hover:bg-white/10 hover:text-white cursor-pointer`}
               >
-                <i className="ri-building-4-line text-sm"></i>
-                View all businesses
+                <i className="ri-arrow-left-line text-sm"></i>
+                All businesses
               </button>
             </div>
           </div>

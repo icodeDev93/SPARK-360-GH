@@ -54,6 +54,9 @@ export async function queueLocalMutation<T>(
 
 export function isNetworkError(error: unknown) {
   if (!error) return false;
-  const message = error instanceof Error ? error.message : String(error);
-  return /failed to fetch|network|load failed|fetch/i.test(message);
+  if (typeof error === 'object' && (error as { code?: unknown }).code === 'NETWORK') return true;
+  const message = typeof error === 'object'
+    ? String((error as { raw?: unknown }).raw ?? (error as { message?: unknown }).message ?? '')
+    : String(error);
+  return /failed to fetch|network|load failed|fetch|server could not be reached/i.test(message);
 }

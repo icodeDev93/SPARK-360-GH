@@ -5,7 +5,6 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { useInventory } from '@/hooks/useInventory';
 import { api } from '@/lib/api';
 import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
-import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { reportAppError } from '@/lib/appErrors';
 import type { InventoryItem } from '@/types/erp';
@@ -177,11 +176,7 @@ export default function StockTransferPage() {
     }
 
     if (data) setTransfers((prev) => [data as TransferRow, ...prev]);
-    await writeLog(currentUser, {
-      category: 'inventory',
-      action: 'edit',
-      description: `Transferred ${quantity} ${selectedItem?.productName ?? productCode} to ${businesses.find((b) => b.id === targetBusinessId)?.businessName ?? 'another business'}`,
-    });
+    // The database records the transfer in the Activity Log of both businesses.
     showFeedback({
       title: 'Stock Transferred',
       message: 'The stock transfer has been completed successfully.',
@@ -202,11 +197,6 @@ export default function StockTransferPage() {
     }
     if (data) {
       setTransfers((prev) => prev.map((transfer) => transfer.id === transferId ? data as TransferRow : transfer));
-      await writeLog(currentUser, {
-        category: 'inventory',
-        action: 'edit',
-        description: `Reversed stock transfer ${(data as TransferRow).transfer_number}`,
-      });
       showFeedback({ title: 'Transfer Reversed', message: 'The stock transfer has been reversed.', buttonLabel: 'Continue' });
     }
   };

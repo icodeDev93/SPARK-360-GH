@@ -2,11 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import { api } from '@/lib/api';
 import { ROLE_LABELS, useAuth } from '@/hooks/useAuth';
-import { cleanLogText, type LogCategory, type LogAction, type LogChange } from '@/lib/activityLog';
+import { cleanLogText, logActivity, type LogCategory, type LogAction, type LogChange } from '@/lib/activityLog';
 import { saveLocalCollection } from '@/lib/localCache';
 import { reportAppError } from '@/lib/appErrors';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { printHtml } from '@/lib/printDocument';
+import { downloadsAllowed } from '@/lib/readOnlyGate';
 
 interface LogRow {
   id: string;
@@ -18,7 +19,10 @@ interface LogRow {
   action: string;
   description: string;
   changes: LogChange[] | null;
+  /** When the server received it (the time shown). */
   created_at: string;
+  /** The device's time when it was done; differs only for offline entries or a wrong device clock. */
+  occurred_at?: string | null;
 }
 
 const CATEGORY_META: Record<LogCategory, { label: string; icon: string; color: string; bg: string }> = {
@@ -32,7 +36,8 @@ const CATEGORY_META: Record<LogCategory, { label: string; icon: string; color: s
   suppliers: { label: 'Suppliers',   icon: 'ri-truck-line',              color: 'text-orange-700',  bg: 'bg-orange-100' },
   users:     { label: 'Users',       icon: 'ri-user-settings-line',      color: 'text-rose-700',    bg: 'bg-rose-100' },
   settings:  { label: 'Settings',    icon: 'ri-settings-3-line',         color: 'text-slate-700',   bg: 'bg-slate-100' },
-  auth:      { label: 'Auth',        icon: 'ri-shield-keyhole-line',     color: 'text-emerald-700', bg: 'bg-emerald-100' },
+  auth:      { label: 'Sign-in',     icon: 'ri-shield-keyhole-line',     color: 'text-emerald-700', bg: 'bg-emerald-100' },
+  reports:   { label: 'Exports & Printing', icon: 'ri-printer-line',     color: 'text-sky-700',     bg: 'bg-sky-100' },
 };
 
 const ACTION_META: Record<LogAction, { label: string; color: string; bg: string }> = {
@@ -43,10 +48,23 @@ const ACTION_META: Record<LogAction, { label: string; color: string; bg: string 
   logout:   { label: 'Logout',    color: 'text-slate-600',   bg: 'bg-slate-100' },
   refund:   { label: 'Refunded',  color: 'text-red-700',     bg: 'bg-red-100' },
   complete: { label: 'Completed', color: 'text-indigo-700',  bg: 'bg-indigo-100' },
+  open:     { label: 'Opened',    color: 'text-emerald-700', bg: 'bg-emerald-100' },
+  export:   { label: 'Exported',  color: 'text-sky-700',     bg: 'bg-sky-100' },
+  print:    { label: 'Printed',   color: 'text-sky-700',     bg: 'bg-sky-100' },
 };
 
-const ALL_CATEGORIES: LogCategory[] = ['sales', 'inventory', 'expenses', 'customers', 'credit', 'bank-deposit', 'purchases', 'suppliers', 'users', 'settings', 'auth'];
-const ALL_ACTIONS: LogAction[] = ['create', 'edit', 'delete', 'login', 'logout', 'refund', 'complete'];
+const ALL_CATEGORIES: LogCategory[] = ['sales', 'inventory', 'expenses', 'customers', 'credit', 'bank-deposit', 'purchases', 'suppliers', 'users', 'settings', 'auth', 'reports'];
+const ALL_ACTIONS: LogAction[] = ['create', 'edit', 'delete', 'login', 'logout', 'refund', 'complete', 'open', 'export', 'print'];
+
+/**
+ * The device's time, when it differs from the time the server received the entry by more than two
+ * minutes (done offline and sent later, or a device with a wrong clock). Otherwise empty.
+ */
+function deviceTime(log: LogRow) {
+  if (!log.occurred_at) return '';
+  const gap = Math.abs(new Date(log.created_at).getTime() - new Date(log.occurred_at).getTime());
+  return gap > 2 * 60 * 1000 ? fullTime(log.occurred_at) : '';
+}
 
 function normalizeFilterValue(value: string | null | undefined) {
   return String(value ?? '').trim().toLowerCase();
@@ -70,7 +88,7 @@ function getActionMeta(action: string) {
 }
 
 function fullTime(iso: string) {
-  return new Date(iso).toLocaleString('en-GH', {
+  return new Date(iso).toLocaleString('en-GH', { timeZone: 'Africa/Accra',
     day: 'numeric', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -82,12 +100,13 @@ function escapeCsv(value: unknown) {
 }
 
 function exportToCsv(rows: LogRow[], dateFrom: string, dateTo: string, businessName?: string) {
-  const headers = ['Date', 'Time', 'User Name', 'User Role', 'Category', 'Action', 'Description', 'Changed Field', 'Previous Value', 'New Value'];
+  const headers = ['Date', 'Time (Ghana)', 'Device Time (if different)', 'User Name', 'User Role', 'Category', 'Action', 'Description', 'Changed Field', 'Previous Value', 'New Value'];
   const lines = rows.flatMap((log) => {
     const created = new Date(log.created_at);
     const base = [
-      created.toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }),
-      created.toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      created.toLocaleDateString('en-GH', { timeZone: 'Africa/Accra', day: 'numeric', month: 'short', year: 'numeric' }),
+      created.toLocaleTimeString('en-GH', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      deviceTime(log),
       log.user_name,
       ROLE_LABELS[log.user_role as keyof typeof ROLE_LABELS]?.label ?? log.user_role,
       getCategoryMeta(log.category).label,
@@ -108,11 +127,13 @@ function exportToCsv(rows: LogRow[], dateFrom: string, dateTo: string, businessN
   const suffix = dateFrom && dateTo ? `${dateFrom}-to-${dateTo}` : dateFrom ? `from-${dateFrom}` : dateTo ? `to-${dateTo}` : 'all';
   const scope = businessName ? `${businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}-` : '';
   const filename = `activity-log-${scope}${suffix}.csv`;
+  if (!downloadsAllowed()) return;
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);
+  logActivity({ category: 'reports', action: 'export', description: `Exported the Activity Log (${suffix.replace(/-/g, ' ')}) as CSV, ${rows.length} entries` });
 }
 
 function escapeHtml(value: unknown) {
@@ -128,8 +149,9 @@ function expandedLogRows(rows: LogRow[]) {
   return rows.flatMap((log) => {
     const created = new Date(log.created_at);
     const base = {
-      date: created.toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }),
-      time: created.toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      date: created.toLocaleDateString('en-GH', { timeZone: 'Africa/Accra', day: 'numeric', month: 'short', year: 'numeric' }),
+      time: created.toLocaleTimeString('en-GH', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      deviceTime: deviceTime(log),
       userName: log.user_name,
       userRole: ROLE_LABELS[log.user_role as keyof typeof ROLE_LABELS]?.label ?? log.user_role,
       category: getCategoryMeta(log.category).label,
@@ -150,7 +172,7 @@ function expandedLogRows(rows: LogRow[]) {
 function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, businessName?: string) {
   const suffix = dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : dateTo ? `To ${dateTo}` : 'All dates';
   const reportRows = expandedLogRows(rows);
-  const generatedAt = new Date().toLocaleString('en-GH', {
+  const generatedAt = new Date().toLocaleString('en-GH', { timeZone: 'Africa/Accra',
     day: 'numeric', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -200,7 +222,7 @@ function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, business
     <thead>
       <tr>
         <th>Date</th>
-        <th>Time</th>
+        <th>Time (Ghana)</th>
         <th>User</th>
         <th>Role</th>
         <th>Category</th>
@@ -215,7 +237,7 @@ function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, business
       ${reportRows.map((row) => `
         <tr>
           <td>${escapeHtml(row.date)}</td>
-          <td>${escapeHtml(row.time)}</td>
+          <td>${escapeHtml(row.time)}${row.deviceTime ? `<div class="muted">Device: ${escapeHtml(row.deviceTime)}</div>` : ''}</td>
           <td>${escapeHtml(row.userName)}</td>
           <td>${escapeHtml(row.userRole)}</td>
           <td>${escapeHtml(row.category)}</td>
@@ -230,7 +252,11 @@ function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, business
   </table>
   `}
 </body>
-</html>`, { title: 'Activity Log Report', windowFeatures: 'width=1100,height=820' });
+</html>`, {
+    title: 'Activity Log Report',
+    windowFeatures: 'width=1100,height=820',
+    activity: `Printed the Activity Log (${suffix}), ${rows.length} entries`,
+  });
 }
 
 function getInitials(name: string) {
@@ -572,11 +598,16 @@ export default function LogsPage() {
                     {/* Timestamp */}
                     <div className="flex-shrink-0 text-right">
                       <p className="text-slate-500 text-xs font-medium whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {new Date(log.created_at).toLocaleDateString('en-GH', { timeZone: 'Africa/Accra', day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
                       <p className="text-slate-400 text-xs mt-0.5 whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        {new Date(log.created_at).toLocaleTimeString('en-GH', { timeZone: 'Africa/Accra', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                       </p>
+                      {deviceTime(log) && (
+                        <p className="text-amber-600 text-[11px] mt-1 whitespace-nowrap" title="The device's time when this was done. It differs when the entry was made offline and sent later, or the device's clock is wrong.">
+                          Device: {deviceTime(log)}
+                        </p>
+                      )}
                       {currentUser?.role === 'owner' && (
                         <button
                           type="button"

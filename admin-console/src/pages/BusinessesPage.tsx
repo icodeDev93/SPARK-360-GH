@@ -1,4 +1,6 @@
-import type { BusinessRow, BusinessStatus, ProfileRow } from '@/types';
+import { useState } from 'react';
+import type { BusinessRow, BusinessStatus, BusinessType, ProfileRow } from '@/types';
+import { businessTypeLabel } from '@/lib/businessType';
 import { statusOrder, type StatusAction, type StatusFilter } from '@/lib/status';
 import { cls, formatDate, titleCase } from '@/lib/format';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,6 +21,7 @@ export function BusinessesPage({
   onSearch,
   onStatusFilter,
   onAction,
+  onChangeType,
 }: {
   businesses: BusinessRow[];
   totalCount: number;
@@ -30,9 +33,14 @@ export function BusinessesPage({
   onSearch: (value: string) => void;
   onStatusFilter: (value: StatusFilter) => void;
   onAction: (business: BusinessRow, action: StatusAction) => void;
+  onChangeType: (business: BusinessRow) => void;
 }) {
-  const pager = usePagination(businesses, `${search}|${statusFilter}`);
-  const filtered = search.trim() !== '' || statusFilter !== 'all';
+  const [typeFilter, setTypeFilter] = useState<'all' | BusinessType>('all');
+  const shown = typeFilter === 'all'
+    ? businesses
+    : businesses.filter((business) => (business.business_type === 'restaurant' ? 'restaurant' : 'general') === typeFilter);
+  const pager = usePagination(shown, `${search}|${statusFilter}|${typeFilter}`);
+  const filtered = search.trim() !== '' || statusFilter !== 'all' || typeFilter !== 'all';
 
   const filters: { key: StatusFilter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: totalCount },
@@ -52,6 +60,16 @@ export function BusinessesPage({
             className="input pl-9"
           />
         </div>
+        <select
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value as 'all' | BusinessType)}
+          aria-label="Filter by type of business"
+          className="input w-full lg:w-56"
+        >
+          <option value="all">All types</option>
+          <option value="restaurant">Restaurant / Food</option>
+          <option value="general">Shop / General business</option>
+        </select>
         <div className="flex gap-1 overflow-x-auto rounded-lg bg-slate-200/60 p-1" role="tablist" aria-label="Filter by status">
           {filters.map((f) => {
             const active = statusFilter === f.key;
@@ -74,10 +92,10 @@ export function BusinessesPage({
         </div>
       </div>
 
-      {businesses.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState icon="ri-search-eye-line" title="No businesses match" text="Try a different search or status filter.">
-          {(search || statusFilter !== 'all') && (
-            <button onClick={() => { onSearch(''); onStatusFilter('all'); }} className="btn-secondary">Clear filters</button>
+          {(search || statusFilter !== 'all' || typeFilter !== 'all') && (
+            <button onClick={() => { onSearch(''); onStatusFilter('all'); setTypeFilter('all'); }} className="btn-secondary">Clear filters</button>
           )}
         </EmptyState>
       ) : (
@@ -85,7 +103,7 @@ export function BusinessesPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px]">
               <thead className="table-head border-b border-slate-100 bg-slate-50">
-                <tr><th>Business</th><th>Owner</th><th>Status</th><th>Signed up</th><th className="!text-right">Actions</th></tr>
+                <tr><th>Business</th><th>Owner</th><th>Type</th><th>Status</th><th>Signed up</th><th className="!text-right">Actions</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pager.pageItems.map((business) => {
@@ -104,6 +122,10 @@ export function BusinessesPage({
                       <td className="px-5 py-3.5">
                         <p className="text-sm font-medium text-slate-800">{owner?.name ?? 'Unknown owner'}</p>
                         <p className="max-w-[16rem] truncate text-xs text-slate-500">{owner?.email ?? business.email ?? business.owner_id}</p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <p className="whitespace-nowrap text-sm text-slate-700">{businessTypeLabel(business.business_type)}</p>
+                        <button type="button" onClick={() => onChangeType(business)} className="text-xs font-semibold text-indigo-600 hover:underline">Change</button>
                       </td>
                       <td className="px-5 py-3.5"><StatusBadge status={business.status} /></td>
                       <td className="tabular whitespace-nowrap px-5 py-3.5 text-sm text-slate-600">{formatDate(business.created_at)}</td>

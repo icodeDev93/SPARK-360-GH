@@ -68,6 +68,16 @@ export async function sendInviteEmail({ email, name, businessName, invitedBy, ur
   await sendMail(email, "You've been invited to GeoStella", html);
 }
 
+export const mailConfigured = () => Boolean(transport && config.smtp.from);
+
+/** A branded email. heading, body and note are HTML: escape anything that came from a user. */
+export async function sendBrandedEmail({ to, subject, heading, body, buttonLabel, url, note, footer }) {
+  const html = layout({ title: subject, heading, body, buttonLabel, url, note, footer: footer ?? 'You are receiving this because you have a GeoStella account.' });
+  await sendMail(to, subject, html);
+}
+
+export { esc as escapeHtml };
+
 export async function verifyMailTransport() {
   if (!transport) return 'not configured';
   await transport.verify();

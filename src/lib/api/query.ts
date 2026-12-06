@@ -3,6 +3,7 @@
 // eq neq gt gte lt lte like ilike is in not or match filter, order, limit,
 // range, single, maybeSingle, count + head, and rpc().
 import type { ApiError, ApiResult } from './types';
+import { databaseErrorMessage, NETWORK_ERROR } from './errors';
 
 export type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
 
@@ -164,7 +165,8 @@ export class QueryBuilder<T = any> implements PromiseLike<ApiResult<T>> {
         body: this.body === undefined ? undefined : JSON.stringify(this.body),
       });
     } catch (e) {
-      return { data: null, error: { message: e instanceof Error ? e.message : 'Network error', code: 'NETWORK', details: '', hint: '' }, count: null, status: 0, statusText: 'network error' };
+      const raw = e instanceof Error ? e.message : String(e);
+      return { data: null, error: { message: NETWORK_ERROR, code: 'NETWORK', details: '', hint: '', raw }, count: null, status: 0, statusText: 'network error' };
     }
 
     const range = response.headers.get('content-range');
@@ -179,6 +181,9 @@ export class QueryBuilder<T = any> implements PromiseLike<ApiResult<T>> {
       } catch {
         error = { message: text || response.statusText, code: String(response.status), details: '', hint: '' };
       }
+      // People see a clean message; the database's own text stays in `raw` for logs and checks.
+      error = { ...error, status: response.status, raw: error.message, message: databaseErrorMessage(error.code, error.message, response.status) };
+      if (error.message !== error.raw) console.warn('[api] request failed:', error.code, error.raw);
       if (this.expect === 'maybeSingle' && error.code === 'PGRST116') {
         return { data: null, error: null, count, status: 200, statusText: 'OK' };
       }
