@@ -25,3 +25,5 @@ admin-console/out-*/
 # Leftover desktop-app build files and promo video output
 src-tauri/
 brag-output*/
+vo-gen/
+voice-samples/

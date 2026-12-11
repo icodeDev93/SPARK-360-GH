@@ -63,7 +63,9 @@ server.listen(config.port, config.host, async () => {
   console.log(`[api] GeoStella API listening on http://${config.host}:${config.port}`);
   try { console.log(`[api] email: ${await verifyMailTransport()}`); }
   catch (error) { console.error('[api] email check failed:', error.message); }
-  startSubscriptionJobs();
+  // Staging holds copies of real owners, so it sets SUBSCRIPTION_EMAILS=off to never email them reminders or queued mail.
+  if (process.env.SUBSCRIPTION_EMAILS === 'off') console.log('[api] subscription emails: off');
+  else startSubscriptionJobs();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

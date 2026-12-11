@@ -256,7 +256,8 @@ export default function App() {
     return <FullPageMessage icon="ri-loader-4-line animate-spin" title="Loading console" text="Checking your session." />;
   }
 
-  if (!session) return <LoginScreen />;
+  // A password reset link always opens the reset form, even in a browser that is still signed in.
+  if (!session || new URLSearchParams(window.location.search).has('reset_token')) return <LoginScreen />;
 
   if (accessError) {
     return (

@@ -151,6 +151,36 @@ export class AuthClient {
     }
   }
 
+  /** Forgot password: email a reset link that opens `redirectTo` with ?reset_token=… */
+  async requestPasswordReset(email: string, redirectTo: string) {
+    try {
+      await this.post('/auth/recover', { email, redirect_to: redirectTo });
+      return { error: null };
+    } catch (error) {
+      return { error: error as AuthError };
+    }
+  }
+
+  /** Password reset: look up which account a reset link is for. */
+  async inspectPasswordReset(token: string) {
+    try {
+      const data = await this.post<{ email: string }>('/auth/reset/inspect', { token });
+      return { data, error: null };
+    } catch (error) {
+      return { data: null, error: error as AuthError };
+    }
+  }
+
+  /** Password reset: set the new password. Every device is signed out; sign in again afterwards. */
+  async resetPassword(token: string, password: string) {
+    try {
+      await this.post('/auth/reset', { token, password });
+      return { error: null };
+    } catch (error) {
+      return { error: error as AuthError };
+    }
+  }
+
   /** Staff invite: look up who the link is for. */
   async inspectInvite(token: string) {
     try {

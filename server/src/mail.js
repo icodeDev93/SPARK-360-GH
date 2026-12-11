@@ -71,6 +71,19 @@ export async function sendInviteEmail({ email, name, businessName, invitedBy, ur
 export const mailConfigured = () => Boolean(transport && config.smtp.from);
 
 /** A branded email. heading, body and note are HTML: escape anything that came from a user. */
+export async function sendPasswordResetEmail({ email, name, url, hours }) {
+  const html = layout({
+    title: 'Reset your GeoStella password',
+    heading: `${name ? `Hi ${esc(name)}, reset` : 'Reset'} your password`,
+    body: `We received a request to reset the password for <strong style="color:#1e293b;">${esc(email)}</strong>. Choose a new password using the button below.`,
+    buttonLabel: 'Choose a new password',
+    url,
+    note: `This link works once and expires in ${hours === 1 ? '1 hour' : `${hours} hours`}. Resetting your password signs you out on all your devices.`,
+    footer: "Didn't ask for this? You can ignore this email; your password stays the same.",
+  });
+  await sendMail(email, 'Reset your GeoStella password', html);
+}
+
 export async function sendBrandedEmail({ to, subject, heading, body, buttonLabel, url, note, footer }) {
   const html = layout({ title: subject, heading, body, buttonLabel, url, note, footer: footer ?? 'You are receiving this because you have a GeoStella account.' });
   await sendMail(to, subject, html);

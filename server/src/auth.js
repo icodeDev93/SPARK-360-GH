@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { one, query, transaction } from './db.js';
 import { HttpError, clientIp, rateLimit, readJson, redirect, send } from './http.js';
-import { sendConfirmationEmail, sendInviteEmail } from './mail.js';
+import { sendConfirmationEmail, sendInviteEmail, sendPasswordResetEmail } from './mail.js';
 import { requireUser, sha256 } from './tokens.js';
 import {
   EMAIL_RE, checkPassword, createEmailToken, createSession, createUser, emailTokenProblem,
@@ -181,7 +181,70 @@ async function inviteAccept(req, res) {
   return send(req, res, 200, await createSession(user, req.headers['user-agent']));
 }
 
+// ---------------------------------------------------------------- password reset
+const RESET_TOKEN_HOURS = 1;
+
+/** Sends a reset link. The reply is the same whether or not the email has an account. */
+async function recover(req, res) {
+  const body = await readJson(req);
+  const email = String(body.email ?? '').trim().toLowerCase();
+  rateLimit(`recover:ip:${clientIp(req)}`, 10, 900);
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Please enter a valid email address.', 'validation_failed');
+  rateLimit(`recover:email:${email}`, 3, 3600);
+
+  const user = await findUserByEmail(email);
+  const banned = user?.banned_until && new Date(user.banned_until) > new Date();
+  if (user && !banned) {
+    // The link opens the page the request came from (only our own web origins are allowed).
+    const target = new URL(safeRedirect(body.redirect_to, '/login'));
+    const token = await createEmailToken(null, user.id, 'reset', null, RESET_TOKEN_HOURS);
+    target.search = '';
+    target.hash = '';
+    target.searchParams.set('reset_token', token);
+    try {
+      await query('update auth.users set recovery_sent_at = now() where id = $1', [user.id]);
+      await sendPasswordResetEmail({ email: user.email, name: user.raw_user_meta_data?.name, url: target.toString(), hours: RESET_TOKEN_HOURS });
+    } catch (error) {
+      console.error('[auth] password reset email failed', error.message);
+      throw new HttpError(502, 'We could not send the reset email. Please try again shortly.', 'email_send_failed');
+    }
+  }
+  return send(req, res, 200, { sent: true });
+}
+
+async function resetInspect(req, res) {
+  const body = await readJson(req);
+  rateLimit(`reset:ip:${clientIp(req)}`, 30, 300);
+  const row = await findEmailToken(String(body.token ?? ''), 'reset');
+  const problem = emailTokenProblem(row);
+  if (problem) throw new HttpError(400, problem, 'reset_invalid');
+  const user = await findUserById(row.user_id);
+  if (!user) throw new HttpError(400, 'This link is invalid.', 'reset_invalid');
+  return send(req, res, 200, { email: user.email });
+}
+
+async function resetPassword(req, res) {
+  const body = await readJson(req);
+  rateLimit(`reset:ip:${clientIp(req)}`, 30, 300);
+  validatePassword(body.password);
+  const row = await findEmailToken(String(body.token ?? ''), 'reset');
+  const problem = emailTokenProblem(row);
+  if (problem) throw new HttpError(400, problem, 'reset_invalid');
+  await transaction(async (client) => {
+    const { rowCount } = await client.query('update gs.email_tokens set used_at = now() where token_hash = $1 and used_at is null', [row.token_hash]);
+    if (!rowCount) throw new HttpError(400, 'This link has already been used.', 'reset_invalid');
+    await setPassword(client, row.user_id, body.password);
+    // The link proves the person owns the inbox; sign every device out.
+    await client.query('update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = $1', [row.user_id]);
+    await client.query('update gs.refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null', [row.user_id]);
+  });
+  return send(req, res, 200, { reset: true });
+}
+
 export const authRoutes = {
+  'POST /api/auth/recover': recover,
+  'POST /api/auth/reset/inspect': resetInspect,
+  'POST /api/auth/reset': resetPassword,
   'POST /api/auth/token': token,
   'POST /api/auth/signup': signup,
   'GET /api/auth/verify': verify,

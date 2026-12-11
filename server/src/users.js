@@ -100,7 +100,7 @@ export async function sessionPayload(user, refreshToken) {
 }
 
 /** One-time email link token (confirm sign-up or accept invite). Returns the raw token. */
-export async function createEmailToken(client, userId, kind, redirectTo) {
+export async function createEmailToken(client, userId, kind, redirectTo, hours = config.emailTokenHours) {
   const token = randomToken();
   const runner = client ?? { query };
   // Only the newest link of each kind works.
@@ -108,7 +108,7 @@ export async function createEmailToken(client, userId, kind, redirectTo) {
   await runner.query(
     `insert into gs.email_tokens (token_hash, user_id, kind, redirect_to, expires_at)
      values ($1, $2, $3, $4, now() + make_interval(hours => $5))`,
-    [sha256(token), userId, kind, redirectTo ?? null, config.emailTokenHours],
+    [sha256(token), userId, kind, redirectTo ?? null, hours],
   );
   return token;
 }
