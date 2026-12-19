@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AppLayout from '@/components/feature/AppLayout';
 import { useSettings } from '@/hooks/useSettings';
 import { useAuth } from '@/hooks/useAuth';
@@ -7,17 +8,16 @@ import TaxSection from './components/TaxSection';
 import ReceiptSection from './components/ReceiptSection';
 import RolePermissionsSection from './components/RolePermissionsSection';
 import CreditSection from './components/CreditSection';
-import SmsTemplatesSection from './components/SmsTemplatesSection';
 import DeliveriesSection from './components/DeliveriesSection';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 
-type Tab = 'store' | 'tax' | 'receipt' | 'sms' | 'permissions' | 'credit' | 'deliveries';
+// SMS Templates is hidden for now (its section component and saved templates are kept for later).
+type Tab = 'store' | 'tax' | 'receipt' | 'permissions' | 'credit' | 'deliveries';
 
 const BASE_TABS: { key: Tab; label: string; icon: string; desc: string; adminOnly?: boolean }[] = [
   { key: 'store',       label: 'Store Info',        icon: 'ri-store-2-line',          desc: 'Name, address, contact' },
   { key: 'tax',         label: 'Tax & Rates',        icon: 'ri-percent-line',          desc: 'Tax rates and labels' },
   { key: 'receipt',     label: 'Receipt',            icon: 'ri-receipt-line',          desc: 'Layout and content' },
-  { key: 'sms',         label: 'SMS Templates',      icon: 'ri-message-2-line',        desc: 'Invoice and payment messages' },
   { key: 'credit',      label: 'Credit & Invoices',  icon: 'ri-hand-coin-line',        desc: 'Payment terms & due days', adminOnly: true },
   { key: 'deliveries',  label: 'Deliveries',         icon: 'ri-e-bike-2-line',         desc: 'Orders taken to customers', adminOnly: true },
   { key: 'permissions', label: 'Role Permissions',   icon: 'ri-shield-keyhole-line',   desc: 'Control access by role', adminOnly: true },
@@ -29,7 +29,11 @@ export default function SettingsPage() {
   const { showFeedback } = useFeedbackModal();
   const isOwner = currentUser?.role === 'owner';
   const tabs = isOwner ? BASE_TABS : BASE_TABS.filter((t) => !t.adminOnly);
-  const [activeTab, setActiveTab] = useState<Tab>('store');
+  // The open tab lives in the address (?tab=deliveries), so saving or refreshing never jumps back to Store Info.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab: Tab = tabs.some((t) => t.key === requestedTab) ? (requestedTab as Tab) : 'store';
+  const setActiveTab = (tab: Tab) => setSearchParams(tab === 'store' ? {} : { tab }, { replace: true });
   const [saved, setSaved] = useState(false);
   const [showReset, setShowReset] = useState(false);
 
@@ -133,9 +137,6 @@ export default function SettingsPage() {
               )}
               {activeTab === 'receipt' && (
                 <ReceiptSection settings={settings} onChange={updateSettings} />
-              )}
-              {activeTab === 'sms' && (
-                <SmsTemplatesSection settings={settings} onChange={updateSettings} />
               )}
               {activeTab === 'credit' && isOwner && (
                 <CreditSection settings={settings} onChange={updateSettings} />

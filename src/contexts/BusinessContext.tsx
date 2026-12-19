@@ -189,6 +189,9 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
 
     if (lastError && data === null) {
       console.error(lastError);
+      // A background refresh (after a save, or the periodic one) keeps what is on screen instead of
+      // dropping the person out of their business over a brief network problem.
+      if (!showLoading) return;
       if (cachedBusinesses.length && !navigator.onLine) {
         setBusinesses(cachedBusinesses);
         setLoadError('Showing the last saved business list because the live database could not be reached.');
@@ -292,7 +295,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       business_type: input.businessType === 'restaurant' ? 'restaurant' : 'general',
     });
     if (error) return { success: false, error: error.message };
-    await refreshBusinesses();
+    await refreshBusinesses(false);
     return { success: true };
   };
 
@@ -309,7 +312,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     }
     // Owners can edit the other details only once the business is active.
     if (existing?.status === 'pending') {
-      await refreshBusinesses();
+      await refreshBusinesses(false);
       if (row.business_name !== existing.businessName || row.address !== existing.address) {
         return { success: false, error: 'The name and address can be changed after the business is approved.' };
       }
@@ -317,7 +320,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     }
     const { error } = await api.from('businesses').update(row).eq('id', businessId);
     if (error) return { success: false, error: error.message };
-    await refreshBusinesses();
+    await refreshBusinesses(false);
     return { success: true };
   };
 
@@ -332,14 +335,14 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       setActiveBusinessId(null);
       setStoredActiveBusinessId(null);
     }
-    await refreshBusinesses();
+    await refreshBusinesses(false);
     return { success: true };
   };
 
   const setBusinessDelivery = async (businessId: string, enabled: boolean) => {
     const { error } = await api.rpc('set_business_delivery', { p_business: businessId, p_enabled: enabled });
     if (error) return { success: false, error: error.message };
-    await refreshBusinesses();
+    await refreshBusinesses(false);
     return { success: true };
   };
 

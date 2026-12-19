@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { logActivity } from '@/lib/activityLog';
 import { api } from '@/lib/api';
 import { sanitizeEmail, sanitizeMultiline, sanitizeText, sanitizeUrl } from '@/lib/sanitize';
-import { loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
+import { isNetworkError, loadLocalCollection, queueLocalMutation, saveLocalCollection } from '@/lib/localCache';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { reportAppError } from '@/lib/appErrors';
 
@@ -148,6 +148,9 @@ function logSettingsChange(before: StoreSettings, after: StoreSettings) {
   });
 }
 
+/** Waits between quiet retries when settings can't be fetched because of the connection. */
+const SETTINGS_RETRY_MS = [2_000, 5_000, 15_000];
+
 export function useSettings() {
   const { activeBusiness, activeBusinessId, refreshBusinesses } = useBusiness();
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
@@ -190,19 +193,28 @@ export function useSettings() {
     return firstFallback;
   }, [activeBusinessId]);
 
+  // The latest business details, read when settings load, so a background refresh of the
+  // business list (every 30 seconds and on returning to the tab) doesn't reload settings.
+  const businessDefaultsRef = useRef(businessDefaults);
+  useEffect(() => { businessDefaultsRef.current = businessDefaults; }, [businessDefaults]);
+
+  // Settings load when the screen opens or the business changes. A dropped connection is retried
+  // quietly; the error is shown only if it isn't a connection problem or no settings are on screen.
   useEffect(() => {
-    (async () => {
-      if (!activeBusinessId) return;
-      const cached = await loadLocalCollection<StoreSettings>('store_settings');
-      if (cached[0]) setSettings(cached[0]);
+    if (!activeBusinessId) return undefined;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async (attempt: number, haveCached: boolean) => {
       const { data, error } = await api
         .from('store_settings')
         .select('*')
         .eq('business_id', activeBusinessId)
         .eq('settings_key', 'default')
         .maybeSingle();
+      if (cancelled) return;
       if (data) {
-        const defaults = businessDefaults();
+        const defaults = businessDefaultsRef.current();
         const loaded = toSettings(data as Row);
         const shouldUseBusinessName = !loaded.storeName || loaded.storeName === DEFAULT_SETTINGS.storeName;
         const shouldUseBusinessAddress = !loaded.storeAddress || loaded.storeAddress === DEFAULT_SETTINGS.storeAddress;
@@ -215,16 +227,33 @@ export function useSettings() {
         saveLocalCollection('store_settings', [next]);
       }
       else if (error) {
+        const offline = isNetworkError(error);
+        if (offline && attempt < SETTINGS_RETRY_MS.length) {
+          retryTimer = setTimeout(() => { void load(attempt + 1, haveCached); }, SETTINGS_RETRY_MS[attempt]);
+          return;
+        }
         console.error(error);
-        reportAppError('Settings could not be loaded', error);
+        if (!offline || !haveCached) reportAppError('Settings could not be loaded', error);
       }
       else {
-        const next = businessDefaults();
+        const next = businessDefaultsRef.current();
         setSettings(next);
         saveLocalCollection('store_settings', [next]);
       }
+    };
+
+    void (async () => {
+      const cached = await loadLocalCollection<StoreSettings>('store_settings');
+      if (cancelled) return;
+      if (cached[0]) setSettings(cached[0]);
+      await load(0, Boolean(cached[0]));
     })();
-  }, [activeBusinessId, businessDefaults, saveSettingsRow]);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [activeBusinessId]);
 
   const updateSettings = async (updates: Partial<StoreSettings>) => {
     if (!activeBusinessId) return;
@@ -258,7 +287,7 @@ export function useSettings() {
         console.error(businessError);
         reportAppError('Business details could not be synchronized', businessError, { level: 'warning' });
       } else {
-        await refreshBusinesses();
+        await refreshBusinesses(false);
       }
     }
   };
