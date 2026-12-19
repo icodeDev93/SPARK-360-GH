@@ -303,7 +303,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
               <div key={item.id} className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg min-w-0">
                 <div className="w-12 h-12 flex-shrink-0 rounded-lg overflow-hidden bg-indigo-50 border border-indigo-100 flex items-center justify-center">
                   {item.image ? (
-                    <img src={item.image} alt={item.name} className="w-full h-full object-cover object-top" />
+                    <img src={item.image} alt={item.name} className="w-full h-full object-cover object-center" />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-indigo-600">
                       <i className="ri-shopping-bag-3-line text-base leading-none"></i>

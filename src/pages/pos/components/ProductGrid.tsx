@@ -69,13 +69,15 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                 key={product.itemId}
                 className="bg-white border border-slate-100 rounded-xl overflow-hidden hover:border-indigo-200 transition-all group flex flex-col h-full"
               >
-                <div className="relative">
-                  <div className="w-full h-32 bg-slate-50 overflow-hidden">
+                <div className="relative p-2 pb-0">
+                  {/* 4:3 frame, cropped from the centre so the dish stays in view whatever shape the photo is. */}
+                  <div className="w-full aspect-[4/3] bg-slate-50 rounded-lg overflow-hidden">
                     {product.image ? (
                       <img
                         src={product.image}
                         alt={product.productName}
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                        loading="lazy"
+                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
@@ -83,7 +85,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                       </div>
                     )}
                   </div>
-                  <span className={`absolute top-2 right-2 text-xs font-semibold px-2 py-0.5 rounded-full ${
+                  <span className={`absolute top-4 right-4 text-xs font-semibold px-2 py-0.5 rounded-full ${
                     madeToOrder
                       ? 'bg-sky-100 text-sky-700'
                       : product.currentStock === 0
