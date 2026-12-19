@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import BulkActionBar from '@/components/ui/BulkActionBar';
@@ -460,16 +461,15 @@ export default function BankDepositPage() {
                       <td className="px-5 py-3 text-slate-500">{deposit.remarks || '-'}</td>
                       <td className="px-5 py-3 text-slate-500">{deposit.createdBy || '-'}</td>
                       <td className="px-5 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <button type="button" onClick={() => setViewDeposit(deposit)} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-all" title="View deposit">
-                            <i className="ri-eye-line"></i>
-                          </button>
-                          <button type="button" onClick={() => openEditDeposit(deposit)} className="w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-all" title="Edit deposit">
-                            <i className="ri-edit-line"></i>
-                          </button>
-                          <button type="button" onClick={() => setDeleteDepositTarget(deposit)} className="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 transition-all" title="Delete deposit">
-                            <i className="ri-delete-bin-line"></i>
-                          </button>
+                        <div className="flex justify-end">
+                          <RowActions
+                            label={`Actions for deposit ${deposit.depositId}`}
+                            actions={[
+                              { label: 'View deposit', icon: 'ri-eye-line', onClick: () => setViewDeposit(deposit) },
+                              { label: 'Edit deposit', icon: 'ri-edit-line', onClick: () => openEditDeposit(deposit) },
+                              { label: 'Delete deposit', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteDepositTarget(deposit) },
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -514,16 +514,15 @@ export default function BankDepositPage() {
                     <td className="px-5 py-3 text-slate-500">{bank.createdBy || '-'}</td>
                     <td className="px-5 py-3 text-slate-500">{formatDate(bank.createdAt)}</td>
                     <td className="px-5 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button type="button" onClick={() => setViewBank(bank)} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-all" title="View bank">
-                          <i className="ri-eye-line"></i>
-                        </button>
-                        <button type="button" onClick={() => openEditBank(bank)} className="w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-all" title="Edit bank">
-                          <i className="ri-edit-line"></i>
-                        </button>
-                        <button type="button" onClick={() => setDeleteBankTarget(bank)} className="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 transition-all" title="Delete bank">
-                          <i className="ri-delete-bin-line"></i>
-                        </button>
+                      <div className="flex justify-end">
+                        <RowActions
+                          label={`Actions for ${bank.bankName}`}
+                          actions={[
+                            { label: 'View bank', icon: 'ri-eye-line', onClick: () => setViewBank(bank) },
+                            { label: 'Edit bank', icon: 'ri-edit-line', onClick: () => openEditBank(bank) },
+                            { label: 'Delete bank', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteBankTarget(bank) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -540,7 +539,7 @@ export default function BankDepositPage() {
           <div className="fixed right-0 top-0 h-full w-full max-w-md bg-white z-50 shadow-2xl flex flex-col">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <h3 className="text-slate-800 font-bold text-lg">{editDeposit ? 'Edit Bank Deposit' : 'Bank Deposit'}</h3>
-              <button type="button" onClick={closeDepositModal} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" type="button" onClick={closeDepositModal} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>
@@ -649,7 +648,7 @@ export default function BankDepositPage() {
             <div className="my-10 w-full max-w-lg bg-white rounded-xl shadow-2xl flex flex-col overflow-hidden">
               <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
                 <h3 className="text-slate-800 font-bold text-lg">{editBank ? 'Edit Bank' : 'Add Bank'}</h3>
-                <button type="button" onClick={closeBankModal} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+                <button aria-label="Close" type="button" onClick={closeBankModal} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                   <i className="ri-close-line text-lg"></i>
                 </button>
               </div>
@@ -731,7 +730,7 @@ export default function BankDepositPage() {
             <div className="my-10 w-full max-w-lg bg-white rounded-xl shadow-2xl overflow-hidden">
               <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
                 <h3 className="text-slate-800 font-bold text-lg">Deposit Details</h3>
-                <button type="button" onClick={() => setViewDeposit(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+                <button aria-label="Close" type="button" onClick={() => setViewDeposit(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                   <i className="ri-close-line text-lg"></i>
                 </button>
               </div>
@@ -756,7 +755,7 @@ export default function BankDepositPage() {
             <div className="my-10 w-full max-w-lg bg-white rounded-xl shadow-2xl overflow-hidden">
               <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
                 <h3 className="text-slate-800 font-bold text-lg">Bank Details</h3>
-                <button type="button" onClick={() => setViewBank(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+                <button aria-label="Close" type="button" onClick={() => setViewBank(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                   <i className="ri-close-line text-lg"></i>
                 </button>
               </div>

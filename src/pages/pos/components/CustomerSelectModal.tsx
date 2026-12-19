@@ -109,7 +109,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
             {step !== 'select' && (
-              <button
+              <button aria-label="Back"
                 onClick={() => {
                   if (step === 'phone') setStep('select');
                   else if (step === 'found') setStep('phone');
@@ -138,7 +138,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
               </p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onCancel}
             disabled={processing}
             className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"

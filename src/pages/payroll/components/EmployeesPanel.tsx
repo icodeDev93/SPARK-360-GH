@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useMemo, useState } from 'react';
 import { PAY_TYPE_META, RUN_STATUS_META } from '@/hooks/usePayroll';
 import type { PayrollEmployee, PayRun, PayRunLine } from '@/types/erp';
@@ -120,19 +121,15 @@ export default function EmployeesPanel({
                 {owed > 0 && (
                   <p className="mt-2 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-1.5"><i className="ri-hand-coin-line mr-1"></i>Owes {money(owed)} in advances</p>
                 )}
-                <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
-                  <button onClick={() => onEdit(e)} disabled={readOnly || busy} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-                    <i className="ri-edit-line"></i>Edit
-                  </button>
-                  <button onClick={() => onToggleActive(e)} disabled={readOnly || busy} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-                    {busy ? <i className="ri-loader-4-line animate-spin"></i> : <i className={e.active ? 'ri-pause-circle-line' : 'ri-play-circle-line'}></i>}
-                    {e.active ? 'Mark inactive' : 'Make active'}
-                  </button>
-                  {isOwner && !usedIds.has(e.employeeId) && (
-                    <button onClick={() => onDelete(e)} disabled={readOnly || busy} className="ml-auto flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-                      <i className="ri-delete-bin-line"></i>Remove
-                    </button>
-                  )}
+                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-end">
+                  <RowActions
+                    label={`Actions for ${e.fullName}`}
+                    actions={[
+                      { label: 'Edit', icon: 'ri-edit-line', disabled: readOnly || busy, onClick: () => onEdit(e) },
+                      { label: e.active ? 'Mark inactive' : 'Make active', icon: e.active ? 'ri-pause-circle-line' : 'ri-play-circle-line', disabled: readOnly || busy, onClick: () => onToggleActive(e) },
+                      isOwner && !usedIds.has(e.employeeId) && { label: 'Remove', icon: 'ri-delete-bin-line', danger: true, disabled: readOnly || busy, onClick: () => onDelete(e) },
+                    ]}
+                  />
                 </div>
               </div>
             );

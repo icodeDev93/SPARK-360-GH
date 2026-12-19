@@ -330,14 +330,14 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                   </p>
                 </div>
                 <div className="flex items-center gap-1 flex-shrink-0">
-                  <button
+                  <button aria-label="Decrease quantity"
                     onClick={() => item.qty > 1 ? onUpdateQty(item.id, item.qty - 1) : onRemove(item.id)}
                     className="w-7 h-7 flex items-center justify-center rounded-md border border-slate-200 hover:bg-slate-200 text-slate-600 transition-all cursor-pointer"
                   >
                     <i className="ri-subtract-line text-xs"></i>
                   </button>
                   <span className="w-8 text-center text-sm font-bold text-slate-800 font-mono">{item.qty}</span>
-                  <button
+                  <button aria-label="Increase quantity"
                     onClick={() => onUpdateQty(item.id, item.qty + 1)}
                     disabled={item.qty >= maxQtyForCartItem(item)}
                     className="w-7 h-7 flex items-center justify-center rounded-md border border-slate-200 hover:bg-indigo-100 hover:border-indigo-300 disabled:bg-slate-100 disabled:text-slate-300 disabled:hover:border-slate-200 text-slate-600 hover:text-indigo-600 transition-all cursor-pointer"
@@ -345,7 +345,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                     <i className="ri-add-line text-xs"></i>
                   </button>
                 </div>
-                <button
+                <button aria-label="Remove from cart"
                   onClick={() => onRemove(item.id)}
                   className="w-6 h-6 flex-shrink-0 flex items-center justify-center text-slate-300 hover:text-red-500 transition-all cursor-pointer"
                 >

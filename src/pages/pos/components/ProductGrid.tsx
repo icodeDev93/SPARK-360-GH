@@ -34,7 +34,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
             className="bg-transparent text-sm text-slate-700 placeholder-slate-400 outline-none flex-1"
           />
           {search && (
-            <button onClick={() => setSearch('')} className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer">
+            <button aria-label="Clear search" onClick={() => setSearch('')} className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer">
               <i className="ri-close-line text-sm"></i>
             </button>
           )}

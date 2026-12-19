@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import type { UserRole, PermissionOverrides } from '@/hooks/useAuth';
@@ -616,30 +617,14 @@ export default function UsersPage() {
                         )}
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1">
-                          {u.role !== 'owner' && (
-                            <>
-                              {pendingInvites.has(u.id) && (
-                                <button
-                                  onClick={() => void handleResendInvite(u)}
-                                  disabled={resendingId === u.id}
-                                  title="Resend invite email"
-                                  aria-label={`Resend invite to ${u.name}`}
-                                  className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                                >
-                                  <i className={`${resendingId === u.id ? 'ri-loader-4-line animate-spin' : 'ri-mail-send-line'} text-sm`}></i>
-                                  Resend invite
-                                </button>
-                              )}
-                              <button onClick={() => openEdit(u)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer">
-                                <i className="ri-edit-line text-sm"></i>
-                              </button>
-                              <button onClick={() => setDeleteTarget(u.id)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer">
-                                <i className="ri-delete-bin-line text-sm"></i>
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        <RowActions
+                          label={`Actions for ${u.name}`}
+                          actions={u.role === 'owner' ? [] : [
+                            pendingInvites.has(u.id) && { label: resendingId === u.id ? 'Sending invite…' : 'Resend invite email', icon: 'ri-mail-send-line', disabled: resendingId === u.id, onClick: () => { void handleResendInvite(u); } },
+                            { label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(u) },
+                            { label: 'Remove user', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(u.id) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -659,7 +644,7 @@ export default function UsersPage() {
                 <h2 className="text-slate-800 font-bold text-base">{editTarget ? 'Edit User' : addingExisting ? 'Add Existing User' : 'Add New User'}</h2>
                 <p className="text-slate-400 text-xs mt-0.5">{addingExisting ? 'Use an email belonging to a user you created' : 'Fill in the details below'}</p>
               </div>
-              <button onClick={closeForm} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={closeForm} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

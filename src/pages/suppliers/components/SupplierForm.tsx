@@ -61,7 +61,7 @@ export default function SupplierForm({ initial, onSave, onClose }: Props) {
             <h2 className="text-slate-800 font-bold text-base">{initial ? 'Edit Supplier' : 'Add Supplier'}</h2>
             <p className="text-slate-400 text-xs mt-0.5">Supplier contact and business details</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+          <button aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>

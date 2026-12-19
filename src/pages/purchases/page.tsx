@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -191,25 +192,13 @@ export default function PurchasesPage() {
                           <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${payStyle[p.paymentStatus] ?? 'bg-slate-100 text-slate-600'}`}>{p.paymentStatus}</span>
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-1">
-                            <button className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer">
-                              <i className="ri-eye-line text-sm"></i>
-                            </button>
-                            <button
-                              onClick={() => printPurchaseOrder(p)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
-                              title="Print purchase order"
-                            >
-                              <i className="ri-printer-line text-sm"></i>
-                            </button>
-                            <button
-                              onClick={() => setDeleteOrderTarget({ id: p.id, supplierName: p.supplierName })}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                              title="Delete order"
-                            >
-                              <i className="ri-delete-bin-line text-sm"></i>
-                            </button>
-                          </div>
+                          <RowActions
+                            label={`Actions for order ${p.id}`}
+                            actions={[
+                              { label: 'Print purchase order', icon: 'ri-printer-line', onClick: () => printPurchaseOrder(p) },
+                              { label: 'Delete order', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteOrderTarget({ id: p.id, supplierName: p.supplierName }) },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -361,7 +350,7 @@ export default function PurchasesPage() {
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <h2 className="text-slate-800 font-bold text-lg">Add Supplier</h2>
-              <button onClick={() => setShowSupplierForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setShowSupplierForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>
@@ -393,7 +382,7 @@ export default function PurchasesPage() {
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <h2 className="text-slate-800 font-bold text-lg">New Purchase Order</h2>
-              <button onClick={() => setShowPurchaseForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setShowPurchaseForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

@@ -9,6 +9,7 @@ import { BusinessProvider } from "./contexts/BusinessContext";
 import { SubscriptionProvider } from "./contexts/SubscriptionContext";
 import { useEffect } from "react";
 import GlobalErrorBanner from "./components/feature/GlobalErrorBanner";
+import TooltipLayer from "./components/ui/TooltipLayer";
 import { reportAppError } from "./lib/appErrors";
 
 function App() {
@@ -46,6 +47,7 @@ function App() {
                 <FeedbackModalProvider>
                   <GlobalErrorBanner />
                   <AppRoutes />
+                  <TooltipLayer />
                 </FeedbackModalProvider>
               </SidebarProvider>
             </SubscriptionProvider>

@@ -147,7 +147,7 @@ export default function CreditPaymentReceiptModal({ receipt, onClose }: Props) {
               <p className="text-slate-400 text-xs">Receipt #{receipt.receiptNo}</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <button aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>

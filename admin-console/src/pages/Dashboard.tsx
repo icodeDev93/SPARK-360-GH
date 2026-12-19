@@ -71,7 +71,7 @@ export function Dashboard({
                       <p className="truncate text-xs text-slate-500">{owner?.name ?? 'Unknown owner'} · requested {timeAgo(b.created_at)}</p>
                     </div>
                   </div>
-                  <BusinessActions business={b} actionId={actionId} onAction={onAction} />
+                  <BusinessActions business={b} actionId={actionId} onAction={onAction} variant="menu" />
                 </li>
               );
             })}

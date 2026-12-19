@@ -95,7 +95,7 @@ export default function NotificationsDropdown({ notifications, onDismiss, onDism
               Clear {tab === 'All' ? 'all' : tab.toLowerCase()}
             </button>
           )}
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 cursor-pointer"
           >
@@ -182,7 +182,7 @@ export default function NotificationsDropdown({ notifications, onDismiss, onDism
                 </div>
 
                 {/* Dismiss */}
-                <button
+                <button aria-label="Dismiss notification"
                   onClick={() => onDismiss(n.id)}
                   className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 text-slate-300 hover:text-slate-500 cursor-pointer flex-shrink-0 mt-0.5 transition-all opacity-0 group-hover:opacity-100"
                 >

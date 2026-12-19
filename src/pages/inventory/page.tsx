@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -505,19 +506,14 @@ export default function InventoryPage() {
                         <td className="px-4 py-3.5"><span className="text-slate-500 text-xs font-mono whitespace-nowrap">{formatExportDate(item.createdAt) || '-'}</span></td>
                         <td className="px-4 py-3.5"><span className="text-slate-500 text-xs font-mono whitespace-nowrap">{formatExportDate(item.updatedAt) || '-'}</span></td>
                         <td className="px-5 py-3.5 text-right sticky right-0 bg-white shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.35)]">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => { setEditItem(item); setDrawerOpen(true); }}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                            >
-                              <i className="ri-edit-line text-sm"></i>
-                            </button>
-                            <button
-                              onClick={() => setDeleteId(item.itemId)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                            >
-                              <i className="ri-delete-bin-line text-sm"></i>
-                            </button>
+                          <div className="flex justify-end">
+                            <RowActions
+                              label={`Actions for ${item.productName}`}
+                              actions={[
+                                { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditItem(item); setDrawerOpen(true); } },
+                                { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteId(item.itemId) },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -585,20 +581,13 @@ export default function InventoryPage() {
                           {categoryInitials(cat)}
                         </span>
                       </div>
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => setCatModal({ mode: 'edit', value: cat, original: cat })}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                        >
-                          <i className="ri-edit-line text-sm"></i>
-                        </button>
-                        <button
-                          onClick={() => setDeleteCat(cat)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                        >
-                          <i className="ri-delete-bin-line text-sm"></i>
-                        </button>
-                      </div>
+                      <RowActions
+                        label={`Actions for category ${cat}`}
+                        actions={[
+                          { label: 'Rename', icon: 'ri-edit-line', onClick: () => setCatModal({ mode: 'edit', value: cat, original: cat }) },
+                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteCat(cat) },
+                        ]}
+                      />
                     </div>
 
                     <p className="text-slate-800 font-bold text-base mb-1">{cat}</p>

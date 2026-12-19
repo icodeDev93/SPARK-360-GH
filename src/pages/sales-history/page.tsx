@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import CreditPaymentHistory from '@/components/feature/CreditPaymentHistory';
@@ -418,58 +419,17 @@ export default function SalesHistoryPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => setSelectedInvoice(inv)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                            title="View details"
-                          >
-                            <i className="ri-eye-line text-sm"></i>
-                          </button>
-                          {inv.status === 'completed' && inv.receiptNo && (
-                            <button
-                              onClick={() => setPrintReceiptInvoice(inv)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                              title="Print receipt"
-                            >
-                              <i className="ri-printer-line text-sm"></i>
-                            </button>
-                          )}
-                          {(inv.status === 'completed' || inv.status === 'credit') && (
-                            <button
-                              onClick={() => { setReturnInvoice(inv); setReturnQtys({}); }}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition-all cursor-pointer"
-                              title="Return items"
-                            >
-                              <i className="ri-arrow-go-back-line text-sm"></i>
-                            </button>
-                          )}
-                          {inv.status === 'credit' && (
-                            <button
-                              onClick={() => openPaymentModal(inv)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 transition-all cursor-pointer"
-                              title="Mark as paid"
-                            >
-                              <i className="ri-checkbox-circle-line text-sm"></i>
-                            </button>
-                          )}
-                          {inv.status === 'completed' && (
-                            <button
-                              onClick={() => setRefundTarget(inv.invoiceNo)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                              title="Mark as refunded"
-                            >
-                              <i className="ri-refund-2-line text-sm"></i>
-                            </button>
-                          )}
-                          <button
-                            onClick={() => setDeleteTarget(inv)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                            title="Delete record"
-                          >
-                            <i className="ri-delete-bin-line text-sm"></i>
-                          </button>
-                        </div>
+                        <RowActions
+                          label={`Actions for ${inv.invoiceNo}`}
+                          actions={[
+                            { label: 'View details', icon: 'ri-eye-line', onClick: () => setSelectedInvoice(inv) },
+                            inv.status === 'completed' && !!inv.receiptNo && { label: 'Print receipt', icon: 'ri-printer-line', onClick: () => setPrintReceiptInvoice(inv) },
+                            (inv.status === 'completed' || inv.status === 'credit') && { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
+                            inv.status === 'credit' && { label: 'Mark as paid', icon: 'ri-checkbox-circle-line', onClick: () => openPaymentModal(inv) },
+                            inv.status === 'completed' && { label: 'Mark as refunded', icon: 'ri-refund-2-line', onClick: () => setRefundTarget(inv.invoiceNo) },
+                            { label: 'Delete record', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(inv) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -496,7 +456,7 @@ export default function SalesHistoryPage() {
                 <h2 className="text-slate-800 font-bold text-base">Sale Details</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{selectedInvoice.invoiceNo}</p>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => setSelectedInvoice(null)}
                 className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
               >
@@ -809,7 +769,7 @@ export default function SalesHistoryPage() {
                 <h2 className="text-slate-800 font-bold text-base">Return Items</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{returnInvoice.invoiceNo} — {returnInvoice.customerName}</p>
               </div>
-              <button onClick={() => setReturnInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setReturnInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

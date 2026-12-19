@@ -15,7 +15,12 @@ const scale = (name: string) =>
 
 export default {
   // Absolute paths: builds run from the project root.
-  content: [resolve(here, 'index.html'), resolve(here, 'src/**/*.{js,ts,jsx,tsx}')],
+  content: [
+    resolve(here, 'index.html'),
+    resolve(here, 'src/**/*.{js,ts,jsx,tsx}'),
+    // Shared components borrowed from the main app (row menus, tooltip).
+    resolve(here, '../src/components/ui/**/*.{ts,tsx}'),
+  ],
   theme: {
     extend: {
       colors: {

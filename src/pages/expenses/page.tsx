@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -458,31 +459,14 @@ export default function ExpensesPage() {
                       <span className="text-red-600 text-sm font-bold font-mono whitespace-nowrap">{fmt(e.amountGHS)}</span>
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-1">
-                        {e.proofUrl && (
-                          <a
-                            href={e.proofUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 transition-all cursor-pointer"
-                            title="View proof"
-                          >
-                            <i className="ri-attachment-2 text-sm"></i>
-                          </a>
-                        )}
-                        <button
-                          onClick={() => handleEdit(e)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                        >
-                          <i className="ri-edit-line text-sm"></i>
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(e.expenseId)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                        >
-                          <i className="ri-delete-bin-line text-sm"></i>
-                        </button>
-                      </div>
+                      <RowActions
+                        label={`Actions for expense ${e.expenseId}`}
+                        actions={[
+                          !!e.proofUrl && { label: 'View proof', icon: 'ri-attachment-2', onClick: () => { window.open(e.proofUrl, '_blank', 'noopener,noreferrer'); } },
+                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => handleEdit(e) },
+                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(e.expenseId) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -530,7 +514,7 @@ export default function ExpensesPage() {
                 <h2 className="text-slate-800 font-bold text-base">Add Expense Category</h2>
                 <p className="text-slate-400 text-xs mt-0.5">Available only for this business</p>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => {
                   setCategoryModalOpen(false);
                   setEditingCategory(null);

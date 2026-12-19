@@ -140,7 +140,7 @@ export default function CreditInvoiceModal({ invoice, onClose }: Props) {
             <h2 className="text-slate-800 font-bold text-base">Credit Invoice</h2>
             <p className="text-indigo-600 text-xs font-bold font-mono">{invoice.invoiceNo}</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer">
+          <button aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>

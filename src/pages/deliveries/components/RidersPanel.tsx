@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { writeLog } from '@/lib/activityLog';
@@ -183,18 +184,15 @@ export default function RidersPanel({ deliveries, readOnly }: Props) {
                 </div>
                 {r.notes && <p className="text-xs text-slate-500 mt-2 line-clamp-2">{r.notes}</p>}
                 {!readOnly && (
-                  <div className="flex items-center gap-1.5 mt-3 pt-3 border-t border-slate-100">
-                    <button onClick={() => openEdit(r)} className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
-                      <i className="ri-pencil-line"></i>Edit
-                    </button>
-                    <button onClick={() => toggleActive(r)} className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
-                      <i className={r.active ? 'ri-pause-circle-line' : 'ri-play-circle-line'}></i>{r.active ? 'Inactive' : 'Active'}
-                    </button>
-                    {canDelete && (
-                      <button onClick={() => setDeleteTarget(r)} title="Remove" className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer">
-                        <i className="ri-delete-bin-6-line"></i>
-                      </button>
-                    )}
+                  <div className="flex items-center justify-end mt-3 pt-3 border-t border-slate-100">
+                    <RowActions
+                      label={`Actions for ${r.name}`}
+                      actions={[
+                        { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(r) },
+                        { label: r.active ? 'Mark as inactive' : 'Mark as active', icon: r.active ? 'ri-pause-circle-line' : 'ri-play-circle-line', onClick: () => { void toggleActive(r); } },
+                        canDelete && { label: 'Remove', icon: 'ri-delete-bin-6-line', danger: true, onClick: () => setDeleteTarget(r) },
+                      ]}
+                    />
                   </div>
                 )}
               </div>

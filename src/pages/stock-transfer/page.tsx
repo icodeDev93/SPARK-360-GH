@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import { useAuth } from '@/hooks/useAuth';
@@ -327,7 +328,12 @@ export default function StockTransferPage() {
                         <span className={`text-xs font-semibold px-2 py-1 rounded-full ${transfer.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{transfer.status}</span>
                       </td>
                       <td className="px-5 py-3">
-                        <button type="button" onClick={() => reverseTransfer(transfer.id)} disabled={transfer.status === 'reversed'} className="text-xs font-bold text-indigo-600 disabled:text-slate-300">Reverse</button>
+                        <RowActions
+                          label={`Actions for ${transfer.transfer_number}`}
+                          actions={[
+                            transfer.status !== 'reversed' && { label: 'Reverse transfer', icon: 'ri-arrow-go-back-line', danger: true, onClick: () => { void reverseTransfer(transfer.id); } },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

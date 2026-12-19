@@ -364,7 +364,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
       <div className="fixed right-0 top-0 h-full w-full max-w-xl bg-white z-50 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
           <h2 className="text-slate-800 font-bold text-lg">{item ? 'Edit Item' : 'Add New Item'}</h2>
-          <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+          <button aria-label="Close" type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>
@@ -503,7 +503,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
                 placeholder="Search suppliers..."
                 autoComplete="off"
               />
-              <button
+              <button aria-label="Show suppliers"
                 type="button"
                 onClick={() => setSupplierOpen((value) => !value)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
@@ -565,7 +565,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
                   />
                 </label>
                 {previewUrl && (
-                  <button
+                  <button aria-label="Remove picture"
                     type="button"
                     onClick={removeImage}
                     className="ml-2 inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all cursor-pointer"

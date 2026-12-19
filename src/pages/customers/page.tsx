@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useMemo, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -435,38 +436,15 @@ export default function CustomersPage() {
                       <span className="text-slate-500 text-sm">{c.lastOrderDate ? formatDate(c.lastOrderDate) : '—'}</span>
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => setSelectedCustomer(c)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                          title="View history"
-                        >
-                          <i className="ri-history-line text-sm"></i>
-                        </button>
-                        {c.outstandingBalance > 0 && (
-                          <button
-                            onClick={() => openPayment(c)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 transition-all cursor-pointer"
-                            title="Record payment"
-                          >
-                            <i className="ri-money-dollar-circle-line text-sm"></i>
-                          </button>
-                        )}
-                        <button
-                          onClick={() => openEdit(c)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
-                          title="Edit"
-                        >
-                          <i className="ri-edit-line text-sm"></i>
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(c)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                          title="Delete"
-                        >
-                          <i className="ri-delete-bin-line text-sm"></i>
-                        </button>
-                      </div>
+                      <RowActions
+                        label={`Actions for ${c.fullName}`}
+                        actions={[
+                          { label: 'View history', icon: 'ri-history-line', onClick: () => setSelectedCustomer(c) },
+                          c.outstandingBalance > 0 && { label: 'Record payment', icon: 'ri-money-dollar-circle-line', onClick: () => openPayment(c) },
+                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(c) },
+                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(c) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -499,7 +477,7 @@ export default function CustomersPage() {
                     <p className="text-slate-400 text-xs">Purchase History</p>
                   </div>
                 </div>
-                <button onClick={() => setSelectedCustomer(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+                <button aria-label="Close" onClick={() => setSelectedCustomer(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                   <i className="ri-close-line text-lg"></i>
                 </button>
               </div>
@@ -581,7 +559,7 @@ export default function CustomersPage() {
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <h2 className="text-slate-800 font-bold text-lg">Add Customer</h2>
-              <button onClick={() => { setShowAddForm(false); setForm(EMPTY_FORM); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => { setShowAddForm(false); setForm(EMPTY_FORM); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>
@@ -727,7 +705,7 @@ export default function CustomersPage() {
                 <h2 className="text-slate-800 font-bold text-lg">Record Payment</h2>
                 <p className="text-slate-400 text-xs mt-0.5">{payingCustomer.fullName} — Outstanding: {fmt(payingCustomer.outstandingBalance)}</p>
               </div>
-              <button onClick={() => setPayingCustomer(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setPayingCustomer(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>
@@ -867,7 +845,7 @@ export default function CustomersPage() {
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <h2 className="text-slate-800 font-bold text-lg">Edit Customer</h2>
-              <button onClick={() => { setEditingCustomer(null); setEditForm(EMPTY_FORM); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => { setEditingCustomer(null); setEditForm(EMPTY_FORM); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

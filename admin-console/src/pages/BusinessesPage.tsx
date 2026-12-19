@@ -130,7 +130,7 @@ export function BusinessesPage({
                       <td className="px-5 py-3.5"><StatusBadge status={business.status} /></td>
                       <td className="tabular whitespace-nowrap px-5 py-3.5 text-sm text-slate-600">{formatDate(business.created_at)}</td>
                       <td className="px-5 py-3.5">
-                        <div className="flex justify-end"><BusinessActions business={business} actionId={actionId} onAction={onAction} /></div>
+                        <div className="flex justify-end"><BusinessActions business={business} actionId={actionId} onAction={onAction} variant="menu" /></div>
                       </td>
                     </tr>
                   );

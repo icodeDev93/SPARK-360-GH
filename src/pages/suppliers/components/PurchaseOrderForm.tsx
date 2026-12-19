@@ -65,7 +65,7 @@ export default function PurchaseOrderForm({ suppliers, onSave, onClose, defaultS
             <h2 className="text-slate-800 font-bold text-base">New Purchase Order</h2>
             <p className="text-slate-400 text-xs mt-0.5">Create a new order from a supplier</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+          <button aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>

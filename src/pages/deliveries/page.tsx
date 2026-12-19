@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useMemo, useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -463,37 +464,18 @@ export default function DeliveriesPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {!readOnly && d.status === 'pending' && (
-                            <button onClick={() => openSend(d)} disabled={busy} className="flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
-                              <i className="ri-send-plane-line"></i>Send out
-                            </button>
-                          )}
-                          {!readOnly && d.status === 'on_the_way' && (
-                            <>
-                              <button onClick={() => markDelivered(d)} disabled={busy} className="flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
-                                {busy ? <i className="ri-loader-4-line animate-spin"></i> : <i className="ri-check-line"></i>}Delivered
-                              </button>
-                              <button onClick={() => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); }} disabled={busy} title="Not delivered" className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-red-500 hover:bg-red-50 cursor-pointer">
-                                <i className="ri-error-warning-line"></i>
-                              </button>
-                            </>
-                          )}
-                          {!readOnly && d.status === 'pending' && (
-                            <button onClick={() => { setReason(''); setReasonTarget({ delivery: d, status: 'cancelled' }); }} disabled={busy} title="Cancel delivery" className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 cursor-pointer">
-                              <i className="ri-close-line"></i>
-                            </button>
-                          )}
-                          {!readOnly && (
-                            <button onClick={() => openEdit(d)} title="Edit" className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 cursor-pointer">
-                              <i className="ri-pencil-line"></i>
-                            </button>
-                          )}
-                          {!readOnly && canDelete && (
-                            <button onClick={() => setDeleteTarget(d)} title="Delete" className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer">
-                              <i className="ri-delete-bin-6-line"></i>
-                            </button>
-                          )}
+                        <div className="flex justify-end">
+                          <RowActions
+                            label={`Actions for delivery to ${d.customerName || d.address}`}
+                            actions={[
+                              !readOnly && d.status === 'pending' && { label: 'Send out', icon: 'ri-send-plane-line', disabled: busy, onClick: () => openSend(d) },
+                              !readOnly && d.status === 'on_the_way' && { label: 'Mark as delivered', icon: 'ri-check-line', disabled: busy, onClick: () => { void markDelivered(d); } },
+                              !readOnly && d.status === 'on_the_way' && { label: 'Not delivered', icon: 'ri-error-warning-line', disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); } },
+                              !readOnly && { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(d) },
+                              !readOnly && d.status === 'pending' && { label: 'Cancel delivery', icon: 'ri-close-line', danger: true, disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'cancelled' }); } },
+                              !readOnly && canDelete && { label: 'Delete', icon: 'ri-delete-bin-6-line', danger: true, onClick: () => setDeleteTarget(d) },
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>

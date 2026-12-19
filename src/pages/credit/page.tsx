@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
@@ -439,45 +440,16 @@ export default function CreditPage() {
                         <span className="text-slate-500 text-sm">{inv.cashier}</span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => setSelectedInvoice(inv)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                            title="View invoice details"
-                          >
-                            <i className="ri-eye-line text-sm"></i>
-                          </button>
-                          <button
-                            onClick={() => setPrintInvoice(inv)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-all cursor-pointer"
-                            title="Print invoice"
-                          >
-                            <i className="ri-printer-line text-sm"></i>
-                          </button>
-                          <button
-                            onClick={() => { setReturnInvoice(inv); setReturnQtys({}); }}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition-all cursor-pointer"
-                            title="Return items"
-                          >
-                            <i className="ri-arrow-go-back-line text-sm"></i>
-                          </button>
-                          <button
-                            onClick={() => openPaymentModal(inv)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 transition-all cursor-pointer"
-                            title="Mark as paid"
-                          >
-                            <i className="ri-checkbox-circle-line text-sm"></i>
-                          </button>
-                          {canDeleteCreditInvoice && (
-                            <button
-                              onClick={() => { setDeleteError(''); setDeleteTarget(inv); }}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-all cursor-pointer"
-                              title="Delete credit invoice"
-                            >
-                              <i className="ri-delete-bin-line text-sm"></i>
-                            </button>
-                          )}
-                        </div>
+                        <RowActions
+                          label={`Actions for ${inv.invoiceNo}`}
+                          actions={[
+                            { label: 'View invoice details', icon: 'ri-eye-line', onClick: () => setSelectedInvoice(inv) },
+                            { label: 'Print invoice', icon: 'ri-printer-line', onClick: () => setPrintInvoice(inv) },
+                            { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
+                            { label: 'Mark as paid', icon: 'ri-checkbox-circle-line', onClick: () => openPaymentModal(inv) },
+                            canDeleteCreditInvoice && { label: 'Delete credit invoice', icon: 'ri-delete-bin-line', danger: true, onClick: () => { setDeleteError(''); setDeleteTarget(inv); } },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -504,7 +476,7 @@ export default function CreditPage() {
                 <h2 className="text-slate-800 font-bold text-base">Invoice Details</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{selectedInvoice.invoiceNo}</p>
               </div>
-              <button onClick={() => setSelectedInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setSelectedInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>
@@ -710,7 +682,7 @@ export default function CreditPage() {
                 <h2 className="text-slate-800 font-bold text-base">Return Items</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{returnInvoice.invoiceNo} — {returnInvoice.customerName}</p>
               </div>
-              <button onClick={() => setReturnInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setReturnInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

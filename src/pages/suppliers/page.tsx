@@ -1,3 +1,4 @@
+import RowActions from '@/components/ui/RowActions';
 import { useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import { useSuppliers } from '@/hooks/useSuppliers';
@@ -234,19 +235,14 @@ export default function SuppliersPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex gap-1 flex-shrink-0">
-                      <button
-                        onClick={() => { setEditSupplier(s); setShowSupplierForm(true); }}
-                        className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                      >
-                        <i className="ri-edit-line text-sm"></i>
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(s.id)}
-                        className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                      >
-                        <i className="ri-delete-bin-line text-sm"></i>
-                      </button>
+                    <div className="flex-shrink-0">
+                      <RowActions
+                        label={`Actions for ${s.name}`}
+                        actions={[
+                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditSupplier(s); setShowSupplierForm(true); } },
+                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(s.id) },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -335,7 +331,7 @@ export default function SuppliersPage() {
                 <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
                   <i className="ri-filter-line text-xs"></i>
                   {selectedSupplier.name}
-                  <button onClick={() => setSelectedSupplier(null)} className="ml-1 cursor-pointer hover:text-indigo-900">
+                  <button aria-label="Close" onClick={() => setSelectedSupplier(null)} className="ml-1 cursor-pointer hover:text-indigo-900">
                     <i className="ri-close-line text-xs"></i>
                   </button>
                 </div>
@@ -372,23 +368,13 @@ export default function SuppliersPage() {
                         <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${PAY_STATUS_STYLE[o.paymentStatus] || 'bg-slate-100 text-slate-600'}`}>{o.paymentStatus}</span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => setOrderDetailTarget(o)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
-                          >
-                            <i className="ri-eye-line text-sm"></i>
-                          </button>
-                          {o.status === 'Pending' && (
-                            <button
-                              onClick={() => updateOrderStatus(o.id, 'Received', 'Paid')}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 transition-all cursor-pointer"
-                              title="Mark as Received"
-                            >
-                              <i className="ri-checkbox-circle-line text-sm"></i>
-                            </button>
-                          )}
-                        </div>
+                        <RowActions
+                          label={`Actions for order ${o.id}`}
+                          actions={[
+                            { label: 'View order', icon: 'ri-eye-line', onClick: () => setOrderDetailTarget(o) },
+                            o.status === 'Pending' && { label: 'Mark as received', icon: 'ri-checkbox-circle-line', onClick: () => updateOrderStatus(o.id, 'Received', 'Paid') },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -437,7 +423,7 @@ export default function SuppliersPage() {
                 <h2 className="text-slate-800 font-bold text-base">Order Details</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{orderDetailTarget.id}</p>
               </div>
-              <button onClick={() => setOrderDetailTarget(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+              <button aria-label="Close" onClick={() => setOrderDetailTarget(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

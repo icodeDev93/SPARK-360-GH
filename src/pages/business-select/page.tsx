@@ -522,7 +522,7 @@ export default function BusinessSelectPage() {
                       <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <span className={`w-2 h-2 rounded-full shrink-0 ${isPending ? 'bg-amber-500' : isInactive ? 'bg-slate-400' : 'bg-indigo-500'}`}></span>
                         <div className="relative" ref={menuBusinessId === business.id ? menuRef : null}>
-                          <button
+                          <button aria-label="More options"
                             type="button"
                             onClick={(e) => { e.stopPropagation(); setMenuBusinessId(menuBusinessId === business.id ? null : business.id); }}
                             className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center"
@@ -640,7 +640,7 @@ export default function BusinessSelectPage() {
           <div className="bg-white rounded-2xl w-full max-w-md p-6">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-slate-900 font-bold text-lg">{editingBusiness ? 'Update Business' : 'Add Business'}</h2>
-              <button type="button" onClick={resetForm} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400">
+              <button aria-label="Close" type="button" onClick={resetForm} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400">
                 <i className="ri-close-line text-lg"></i>
               </button>
             </div>

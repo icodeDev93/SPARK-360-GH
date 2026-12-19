@@ -307,7 +307,7 @@ function AccountSettingsModal({ onClose }: { onClose: () => void }) {
             <h2 className="text-slate-900 text-lg font-bold">Account settings</h2>
             <p className="text-slate-400 text-xs mt-0.5">{currentUser?.email}</p>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
           >

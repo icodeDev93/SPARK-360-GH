@@ -228,7 +228,7 @@ export default function ReceiptModal({
               <p className="text-slate-400 text-xs">Receipt #{receiptNo}</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
           >

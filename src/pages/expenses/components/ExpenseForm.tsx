@@ -121,7 +121,7 @@ export default function ExpenseForm({ initial, categories, onSave, onClose }: Pr
             <h2 className="text-slate-800 font-bold text-base">{initial ? 'Edit Expense' : 'Add Expense'}</h2>
             <p className="text-slate-400 text-xs mt-0.5">Record a business expense</p>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer transition-all"
           >
@@ -237,7 +237,7 @@ export default function ExpenseForm({ initial, categories, onSave, onClose }: Pr
                 </div>
                 <span className="text-slate-600 text-xs font-medium flex-1 truncate">Existing proof attached</span>
                 <a href={form.proofUrl!} target="_blank" rel="noopener noreferrer" className="text-indigo-600 text-xs font-semibold hover:underline whitespace-nowrap">View</a>
-                <button onClick={removeProof} className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-slate-400 hover:text-red-500 cursor-pointer transition-all">
+                <button aria-label="Remove proof" onClick={removeProof} className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-slate-400 hover:text-red-500 cursor-pointer transition-all">
                   <i className="ri-close-line text-sm"></i>
                 </button>
               </div>
@@ -254,7 +254,7 @@ export default function ExpenseForm({ initial, categories, onSave, onClose }: Pr
                 </div>
                 <span className="text-indigo-700 text-xs font-medium flex-1 truncate">{proofFile.name}</span>
                 <span className="text-indigo-400 text-xs whitespace-nowrap">{(proofFile.size / 1024).toFixed(0)} KB</span>
-                <button onClick={removeProof} className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-indigo-300 hover:text-red-500 cursor-pointer transition-all">
+                <button aria-label="Remove proof" onClick={removeProof} className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-indigo-300 hover:text-red-500 cursor-pointer transition-all">
                   <i className="ri-close-line text-sm"></i>
                 </button>
               </div>

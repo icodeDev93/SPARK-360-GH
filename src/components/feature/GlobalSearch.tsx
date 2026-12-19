@@ -282,7 +282,7 @@ export default function GlobalSearch() {
                 className="flex-1 text-slate-800 text-base outline-none placeholder-slate-400 bg-transparent"
               />
               {query && (
-                <button
+                <button aria-label="Clear search"
                   onClick={() => setQuery('')}
                   className="text-slate-400 hover:text-slate-600 cursor-pointer transition-colors flex-shrink-0"
                 >

@@ -247,7 +247,7 @@ function ModalShell({ title, children, saving, error, saveLabel, onClose, onSave
       <div className="bg-white rounded-2xl w-full max-w-md shadow-xl max-h-[92vh] flex flex-col">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <h3 className="text-slate-800 font-bold text-base">{title}</h3>
-          <button onClick={onClose} disabled={saving} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"><i className="ri-close-line text-lg"></i></button>
+          <button aria-label="Close" onClick={onClose} disabled={saving} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"><i className="ri-close-line text-lg"></i></button>
         </div>
         <div className="px-6 py-4 space-y-4 overflow-y-auto">
           {children}
