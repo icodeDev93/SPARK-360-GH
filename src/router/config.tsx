@@ -6,7 +6,6 @@ import RouteSuspense from './RouteSuspense';
 const DashboardPage = lazy(() => import('@/pages/home/page'));
 const POSPage = lazy(() => import('@/pages/pos/page'));
 const InventoryPage = lazy(() => import('@/pages/inventory/page'));
-const PurchasesPage = lazy(() => import('@/pages/purchases/page'));
 const CustomersPage = lazy(() => import('@/pages/customers/page'));
 const AnalyticsPage = lazy(() => import('@/pages/analytics/page'));
 const SettingsPage = lazy(() => import('@/pages/settings/page'));
@@ -43,7 +42,7 @@ const routes: RouteObject[] = [
   { path: '/payroll', element: <RouteSuspense><ProtectedRoute permission="payroll"><PayrollPage /></ProtectedRoute></RouteSuspense> },
   { path: '/sales-history', element: <RouteSuspense><ProtectedRoute permission="sales-history"><SalesHistoryPage /></ProtectedRoute></RouteSuspense> },
   { path: '/inventory', element: <RouteSuspense><ProtectedRoute permission="inventory"><InventoryPage /></ProtectedRoute></RouteSuspense> },
-  { path: '/purchases', element: <RouteSuspense><ProtectedRoute permission="purchases"><PurchasesPage /></ProtectedRoute></RouteSuspense> },
+  { path: '/purchases', element: <RouteSuspense><ProtectedRoute permission="purchases"><Navigate to="/suppliers?tab=orders" replace /></ProtectedRoute></RouteSuspense> },
   { path: '/suppliers', element: <RouteSuspense><ProtectedRoute permission="purchases"><SuppliersPage /></ProtectedRoute></RouteSuspense> },
   { path: '/customers', element: <RouteSuspense><ProtectedRoute permission="customers"><CustomersPage /></ProtectedRoute></RouteSuspense> },
   { path: '/credit', element: <RouteSuspense><ProtectedRoute permission="credit"><CreditPage /></ProtectedRoute></RouteSuspense> },

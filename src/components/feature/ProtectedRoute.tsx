@@ -9,7 +9,7 @@ const PERMISSION_HOME: Record<string, string> = {
   deliveries: '/deliveries',
   customers: '/customers',
   credit: '/credit',
-  purchases: '/purchases',
+  purchases: '/suppliers',
   inventory: '/inventory',
   expenses: '/expenses',
   payroll: '/payroll',

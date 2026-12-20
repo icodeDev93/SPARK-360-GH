@@ -26,7 +26,7 @@ const PAGES: SearchResult[] = [
   { id: 'p-del',       category: 'Pages', icon: 'ri-e-bike-2-line',        iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Deliveries',         subtitle: 'Orders sent to customers',     route: '/deliveries' },
   { id: 'p-payroll',   category: 'Pages', icon: 'ri-money-dollar-box-line', iconBg: 'bg-teal-50',   iconColor: 'text-teal-500',   title: 'Payroll',            subtitle: 'Employees, pay runs and payslips', route: '/payroll' },
   { id: 'p-inv',       category: 'Pages', icon: 'ri-box-3-line',           iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Inventory',          subtitle: 'Manage stock & products',      route: '/inventory' },
-  { id: 'p-pur',       category: 'Pages', icon: 'ri-shopping-cart-2-line', iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Purchases',          subtitle: 'Purchase orders',              route: '/purchases' },
+  { id: 'p-pur',       category: 'Pages', icon: 'ri-shopping-cart-2-line', iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Purchases',          subtitle: 'Purchase orders',              route: '/suppliers?tab=orders' },
   { id: 'p-sup',       category: 'Pages', icon: 'ri-truck-line',           iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Suppliers',          subtitle: 'Manage suppliers',             route: '/suppliers' },
   { id: 'p-cus',       category: 'Pages', icon: 'ri-user-line',            iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Customers',          subtitle: 'Customer management',          route: '/customers' },
   { id: 'p-exp',       category: 'Pages', icon: 'ri-wallet-3-line',        iconBg: 'bg-indigo-50',  iconColor: 'text-indigo-500', title: 'Expenses',           subtitle: 'Expense tracking',             route: '/expenses' },
@@ -198,7 +198,7 @@ export default function GlobalSearch() {
       title:      o.id,
       subtitle:   `${o.supplierName} · ${fmt(o.total)} · ${o.date}`,
       badge:      o.status,
-      route:      '/purchases',
+      route:      '/suppliers?tab=orders',
     }));
 
     // Expenses

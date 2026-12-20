@@ -155,7 +155,7 @@ export function useNotifications() {
           subtitle:   `${o.supplier_name} · Expected ${o.expected_date} · ${fmtGHS(o.total_amount ?? 0)}`,
           badge:      `${daysLate}d overdue`,
           badgeColor: 'bg-red-100 text-red-600',
-          route:      '/purchases',
+          route:      '/suppliers?tab=orders',
         });
       }
 
@@ -170,7 +170,7 @@ export function useNotifications() {
           subtitle:   `${o.supplier_name} · Received · ${fmtGHS(o.total_amount ?? 0)}`,
           badge:      'Unpaid',
           badgeColor: 'bg-amber-100 text-amber-700',
-          route:      '/purchases',
+          route:      '/suppliers?tab=orders',
         });
       }
 

@@ -48,7 +48,7 @@ const ROUTE_LABELS: Partial<Record<Tab, string>> = {
 
 const CATEGORY_ROUTES: Record<NotifCategory, string> = {
   Stock:  '/inventory',
-  Orders: '/purchases',
+  Orders: '/suppliers?tab=orders',
   Sales:  '/sales-history',
 };
 

@@ -1,5 +1,7 @@
 import RowActions from '@/components/ui/RowActions';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { printPurchaseOrder } from '@/lib/printPurchaseOrder';
 import AppLayout from '@/components/feature/AppLayout';
 import { useSuppliers } from '@/hooks/useSuppliers';
 import { Supplier, PurchaseOrder } from '@/mocks/suppliers';
@@ -34,7 +36,9 @@ export default function SuppliersPage() {
   const { suppliers, orders, addSupplier, updateSupplier, deleteSupplier, addOrder, updateOrderStatus, getSupplierOrders } = useSuppliers();
   const { showFeedback } = useFeedbackModal();
   const { currentUser } = useAuth();
-  const [tab, setTab] = useState<Tab>('suppliers');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: Tab = searchParams.get('tab') === 'orders' ? 'orders' : 'suppliers';
+  const setTab = (t: Tab) => setSearchParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n; }, { replace: true });
   const [showSupplierForm, setShowSupplierForm] = useState(false);
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [editSupplier, setEditSupplier] = useState<Supplier | null>(null);
@@ -372,6 +376,7 @@ export default function SuppliersPage() {
                           label={`Actions for order ${o.id}`}
                           actions={[
                             { label: 'View order', icon: 'ri-eye-line', onClick: () => setOrderDetailTarget(o) },
+                            { label: 'Print purchase order', icon: 'ri-printer-line', onClick: () => printPurchaseOrder(o) },
                             o.status === 'Pending' && { label: 'Mark as received', icon: 'ri-checkbox-circle-line', onClick: () => updateOrderStatus(o.id, 'Received', 'Paid') },
                           ]}
                         />

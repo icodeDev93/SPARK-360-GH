@@ -21,7 +21,6 @@ const pageTitles: Record<string, string> = {
   '/customers': 'Customers',
   '/credit': 'Credit Invoices',
   '/suppliers': 'Purchases & Supplies',
-  '/purchases': 'Purchases',
   '/inventory': 'Inventory',
   '/expenses': 'Expenses',
   '/bank-deposit': 'Bank Deposit',
