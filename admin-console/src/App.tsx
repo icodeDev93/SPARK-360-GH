@@ -341,7 +341,7 @@ export default function App() {
       <MobileNav page={page} pendingCount={pendingBusinesses.length} paymentsCount={paymentsWaiting} supportCount={supportWaiting} onNavigate={setPage} />
 
       {/* Toasts */}
-      <div className="pointer-events-none fixed bottom-20 right-4 z-40 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-6 lg:right-6">
+      <div className="pointer-events-none fixed bottom-20 right-4 z-[1050] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-6 lg:right-6">
         {notice && <Alert kind="success" text={notice} onClose={() => setNotice('')} />}
         {error && <Alert kind="error" text={error} onClose={() => setError('')} />}
       </div>
