@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useInventory } from '@/hooks/useInventory';
 import { useSettings } from '@/hooks/useSettings';
 import { formatPackStock } from '@/services/inventoryService';
-import { buildCartItem, defaultPriceLevelForItem, priceForLevel, type CartItem } from '../pricing';
+import type { InventoryItem } from '@/types/erp';
+import { buildAmountCartItem, buildCartItem, defaultPriceLevelForItem, priceForLevel, type CartItem } from '../pricing';
+import AmountModal from './AmountModal';
 
 interface ProductGridProps {
   onAddToCart: (item: CartItem) => void;
@@ -12,6 +14,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
   const [search, setSearch] = useState('');
   const { items, loading } = useInventory();
   const { settings } = useSettings();
+  const [amountItem, setAmountItem] = useState<InventoryItem | null>(null);
 
   const filtered = items.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -62,7 +65,8 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
             {filtered.map((product) => {
               const defaultLevel = defaultPriceLevelForItem(product);
               const defaultPrice = priceForLevel(product, defaultLevel).price;
-              const hasPrice = defaultPrice > 0;
+              const byAmount = product.itemKind === 'amount';
+              const hasPrice = byAmount ? (product.minAmount ?? 0) > 0 : defaultPrice > 0;
               const madeToOrder = product.trackStock === false;
               return (
               <div
@@ -86,7 +90,9 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                     )}
                   </div>
                   <span className={`absolute top-4 right-4 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                    madeToOrder
+                    byAmount
+                      ? 'bg-amber-100 text-amber-700'
+                      : madeToOrder
                       ? 'bg-sky-100 text-sky-700'
                       : product.currentStock === 0
                       ? 'bg-red-100 text-red-600'
@@ -94,7 +100,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                       ? 'bg-amber-100 text-amber-700'
                       : 'bg-emerald-100 text-emerald-700'
                   }`}>
-                    {madeToOrder ? 'Made to order' : `${product.currentStock} left`}
+                    {byAmount ? 'By amount' : madeToOrder ? 'Made to order' : `${product.currentStock} left`}
                   </span>
                 </div>
                 <div className="p-3 flex flex-col flex-1">
@@ -103,17 +109,26 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                   {!madeToOrder && (
                     <p className="text-slate-400 text-[11px] font-semibold mb-1">{formatPackStock(product)} · {product.currentStock} units</p>
                   )}
-                  <p className="text-indigo-600 text-base font-bold font-mono">{settings.currencySymbol}{defaultPrice.toFixed(2)}</p>
-                  <p className="text-slate-400 text-[11px] font-semibold uppercase mb-2">{defaultLevel} SP</p>
+                  {byAmount ? (
+                    <>
+                      <p className="text-indigo-600 text-base font-bold font-mono">From {settings.currencySymbol}{(product.minAmount ?? 0).toFixed(2)}</p>
+                      <p className="text-slate-400 text-[11px] font-semibold uppercase mb-2">Customer chooses</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-indigo-600 text-base font-bold font-mono">{settings.currencySymbol}{defaultPrice.toFixed(2)}</p>
+                      <p className="text-slate-400 text-[11px] font-semibold uppercase mb-2">{defaultLevel} SP</p>
+                    </>
+                  )}
                   <button
-                    onClick={() => onAddToCart(buildCartItem(product, defaultLevel))}
+                    onClick={() => (byAmount ? setAmountItem(product) : onAddToCart(buildCartItem(product, defaultLevel)))}
                     disabled={(!madeToOrder && product.currentStock === 0) || !hasPrice}
                     className="mt-auto w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
                   >
                     <span className="w-3 h-3 flex items-center justify-center">
-                      <i className="ri-add-line text-sm"></i>
+                      <i className={`${byAmount ? 'ri-coins-line' : 'ri-add-line'} text-sm`}></i>
                     </span>
-                    Add to Cart
+                    {byAmount ? 'Enter amount' : 'Add to Cart'}
                   </button>
                 </div>
               </div>
@@ -121,6 +136,15 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
           </div>
         )}
       </div>
+
+      {amountItem && (
+        <AmountModal
+          item={amountItem}
+          currency={settings.currencySymbol}
+          onClose={() => setAmountItem(null)}
+          onAdd={(amount) => { onAddToCart(buildAmountCartItem(amountItem, amount)); setAmountItem(null); }}
+        />
+      )}
     </div>
   );
 }

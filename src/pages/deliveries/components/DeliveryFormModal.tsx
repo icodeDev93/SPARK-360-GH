@@ -10,6 +10,9 @@ import {
   useDeliveryRiders,
 } from '@/hooks/useDeliveries';
 import { friendlyErrorMessage } from '@/lib/appErrors';
+import { deliveryMessage, whatsappLink, whatsappNumber } from '@/lib/deliveryLocation';
+import { useBusiness } from '@/contexts/BusinessContext';
+import DeliveryLocationField from './DeliveryLocationField';
 
 const OTHER = '__other';
 
@@ -33,14 +36,28 @@ interface DeliveryFormModalProps {
   subtitle?: string;
   /** Text of the save button, e.g. "Save delivery & complete sale" at the till. */
   submitLabel?: string;
+  /** Offer the "Send to the rider on WhatsApp" link (the till offers it after the sale instead). */
+  showWhatsapp?: boolean;
 }
 
 const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-indigo-400 bg-white';
 const labelCls = 'block text-xs font-semibold text-slate-500 mb-1.5';
 
+/** A registered customer's remembered location, used when the delivery has none yet. */
+function customerLocation(customer: Customer | undefined, current: Pick<DeliveryInput, 'latitude' | 'longitude' | 'locationCode'>) {
+  const hasPin = current.latitude != null && current.longitude != null;
+  const customerPin = customer?.latitude != null && customer?.longitude != null;
+  return {
+    latitude: hasPin ? current.latitude : customerPin ? customer!.latitude! : null,
+    longitude: hasPin ? current.longitude : customerPin ? customer!.longitude! : null,
+    locationCode: current.locationCode || customer?.locationCode || '',
+  };
+}
+
 export default function DeliveryFormModal({
-  mode, initial, currencySymbol, saving, error, onSave, onClose, customers, sales, closeLabel, subtitle, submitLabel,
+  mode, initial, currencySymbol, saving, error, onSave, onClose, customers, sales, closeLabel, subtitle, submitLabel, showWhatsapp = true,
 }: DeliveryFormModalProps) {
+  const { activeBusiness } = useBusiness();
   const { riders, activeRiders, addRider } = useDeliveryRiders();
   const [form, setForm] = useState<DeliveryInput>(() => (
     mode === 'send' ? { ...initial, status: 'on_the_way' } : initial
@@ -101,6 +118,7 @@ export default function DeliveryFormModal({
       customerName: walkIn ? (prev.customerName || '') : customer.fullName,
       customerPhone: customer?.phone || prev.customerPhone,
       address: customer?.address || prev.address,
+      ...customerLocation(customer, prev),
       itemsSummary: summarizeSaleItems(sale.items),
       orderAmount: sale.netSales,
     }));
@@ -115,6 +133,7 @@ export default function DeliveryFormModal({
       customerName: customer.fullName,
       customerPhone: customer.phone || prev.customerPhone,
       address: customer.address || prev.address,
+      ...customerLocation(customer, prev),
     }));
   };
 
@@ -150,6 +169,11 @@ export default function DeliveryFormModal({
 
   const title = mode === 'edit' ? 'Edit delivery' : mode === 'send' ? 'Send out for delivery' : 'Record a delivery';
   const shownError = localError || error;
+  const canWhatsapp = showWhatsapp && form.customerName.trim() !== '' && form.address.trim() !== '' && hasRider(form);
+  const riderHasNumber = whatsappNumber(form.riderPhone) !== '';
+  const whatsappHref = canWhatsapp
+    ? whatsappLink(form.riderPhone, deliveryMessage({ ...form, businessName: activeBusiness?.businessName }))
+    : '';
   const customerOptions = customers ?? [];
 
   return (
@@ -212,6 +236,15 @@ export default function DeliveryFormModal({
                 <div>
                   <label className={labelCls}>Delivery address *</label>
                   <textarea value={form.address} onChange={(e) => set('address', e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Area, street, house number and a landmark, e.g. behind the Shell filling station" maxLength={500} />
+                </div>
+                <div>
+                  <label className={labelCls}>Map location <span className="font-medium text-slate-400">(optional, helps the rider find it)</span></label>
+                  <DeliveryLocationField
+                    value={{ latitude: form.latitude, longitude: form.longitude, locationCode: form.locationCode }}
+                    address={form.address}
+                    customerPhone={form.customerPhone}
+                    onChange={(next) => { setLocalError(''); setForm((prev) => ({ ...prev, ...next })); }}
+                  />
                 </div>
               </section>
 
@@ -311,6 +344,27 @@ export default function DeliveryFormModal({
                   <input type="checkbox" checked={saveToList} onChange={(e) => setSaveToList(e.target.checked)} className="w-4 h-4 accent-indigo-600" />
                   Add to the Riders list for next time
                 </label>
+              </div>
+            )}
+
+            {canWhatsapp && (
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3">
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setForm((prev) => ({ ...prev, whatsappSentAt: new Date().toISOString() }))}
+                  className="flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white"
+                >
+                  <i className="ri-whatsapp-line text-base leading-none"></i>
+                  Send details to {form.riderName || form.deliveryService || 'the rider'} on WhatsApp
+                </a>
+                <p className="mt-1.5 text-[11px] text-emerald-800/80">
+                  {riderHasNumber
+                    ? 'Opens WhatsApp with the customer, items, address and map link written out. Press Send there.'
+                    : 'No WhatsApp number for this rider, so WhatsApp will ask who to send it to.'}
+                  {form.whatsappSentAt && !initial.whatsappSentAt && ' Noted as sent when you save.'}
+                </p>
               </div>
             )}
 

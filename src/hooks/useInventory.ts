@@ -22,6 +22,8 @@ type Row = {
   created_at?: string | null; updated_at?: string | null;
   track_stock?: boolean | null;
   item_kind?: string | null;
+  min_amount?: number | null;
+  quick_amounts?: number[] | null;
 };
 
 const toItem = (r: Row): InventoryItem => enrichInventoryItem({
@@ -43,7 +45,9 @@ const toItem = (r: Row): InventoryItem => enrichInventoryItem({
   currentStock: r.current_stock, reorderLevel: r.reorder_level,
   expiryDate: r.expiry_date ?? '', image: r.image_url ?? '',
   trackStock: r.track_stock !== false,
-  itemKind: r.item_kind === 'batch' || r.item_kind === 'made' ? r.item_kind : (r.track_stock === false ? 'made' : 'goods'),
+  itemKind: r.item_kind === 'batch' || r.item_kind === 'made' || r.item_kind === 'amount' ? r.item_kind : (r.track_stock === false ? 'made' : 'goods'),
+  minAmount: Number(r.min_amount) || 0,
+  quickAmounts: Array.isArray(r.quick_amounts) ? r.quick_amounts.map(Number).filter((n) => n > 0) : [],
   createdAt: r.created_at ?? '',
   updatedAt: r.updated_at ?? '',
 } as InventoryItem);
@@ -90,10 +94,16 @@ const toRow = (item: InventoryItem, businessId: string): Omit<Row, 'id'> => {
   ...kindColumns(i),
 })};
 
-/** item_kind decides; track_stock follows it (made-to-order items aren't counted). */
+/** item_kind decides; track_stock follows it (made-to-order and by-amount food aren't counted). */
 const kindColumns = (i: InventoryItem) => {
   const kind = i.itemKind ?? (i.trackStock === false ? 'made' : 'goods');
-  return { item_kind: kind, track_stock: kind !== 'made' };
+  const byAmount = kind === 'amount';
+  return {
+    item_kind: kind,
+    track_stock: kind !== 'made' && !byAmount,
+    min_amount: byAmount ? Math.max(0, Number(i.minAmount) || 0) : 0,
+    quick_amounts: byAmount ? (i.quickAmounts ?? []).filter((n) => n > 0).slice(0, 8) : [],
+  };
 };
 
 export function useInventory() {

@@ -188,8 +188,8 @@ export default function InventoryPage() {
         const changes = diffFields(
           editItem as unknown as Record<string, unknown>,
           item as unknown as Record<string, unknown>,
-          { productName: 'Product Name', category: 'Category', supplier: 'Supplier', costPrice: 'Cost Price', sellingPrice: 'Selling Price', currentStock: 'Stock Qty', reorderLevel: 'Reorder Level', itemKind: 'Kind of item' },
-          { costPrice: GHS, sellingPrice: GHS, itemKind: (v) => (v === 'batch' ? 'Food cooked in batches' : v === 'made' ? 'Food made to order' : 'Drink or packaged item') },
+          { productName: 'Product Name', category: 'Category', supplier: 'Supplier', costPrice: 'Cost Price', sellingPrice: 'Selling Price', currentStock: 'Stock Qty', reorderLevel: 'Reorder Level', itemKind: 'Kind of item', minAmount: 'Lowest amount' },
+          { costPrice: GHS, sellingPrice: GHS, minAmount: GHS, itemKind: (v) => (v === 'batch' ? 'Food cooked in batches' : v === 'made' ? 'Food made to order' : v === 'amount' ? 'Food sold by amount' : 'Drink or packaged item') },
         );
         writeLog(currentUser, {
           category: 'inventory', action: 'edit',
@@ -450,7 +450,7 @@ export default function InventoryPage() {
                           </span>
                           {isRestaurant && item.itemKind && item.itemKind !== 'goods' && (
                             <span className="mt-0.5 inline-block text-[10px] font-bold uppercase tracking-wide text-sky-700">
-                              {item.itemKind === 'batch' ? 'Batch-cooked' : 'Made to order'}
+                              {item.itemKind === 'batch' ? 'Batch-cooked' : item.itemKind === 'amount' ? `By amount, from ${formatCurrency(item.minAmount ?? 0)}` : 'Made to order'}
                             </span>
                           )}
                         </td>
@@ -490,7 +490,7 @@ export default function InventoryPage() {
                                 ? 'bg-amber-50 text-amber-600'
                                 : 'bg-red-50 text-red-500'
                           }`}>
-                            {item.trackStock === false ? 'MADE TO ORDER' : item.stockStatus}
+                            {item.itemKind === 'amount' ? 'BY AMOUNT' : item.trackStock === false ? 'MADE TO ORDER' : item.stockStatus}
                           </span>
                         </td>
                         <td className="px-4 py-3.5 text-right"><span className="text-slate-600 text-sm font-mono">{formatCurrency(item.wholesaleCostPrice)}</span></td>

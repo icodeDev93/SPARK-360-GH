@@ -24,6 +24,8 @@ export interface AuthUser {
   primaryBusinessId: string | null;
   businessAccess: 'all' | 'assigned';
   permissionOverrides: PermissionOverrides;
+  /** A custom role the owner gave this person in the open business; it replaces the level's permissions. */
+  customRole?: { id: string; name: string; permissions: string[] } | null;
 }
 
 const ADMIN_PERMISSIONS = [
@@ -134,17 +136,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return true;
     }
     const [membershipResult, permissionsResult] = await Promise.all([
-      api.from('business_users').select('role, permission_overrides')
+      api.from('business_users').select('role, permission_overrides, custom_role_id')
         .eq('business_id', businessId).eq('user_id', currentUserId).limit(1),
       permissionsRequest,
     ]);
     const membership = membershipResult.data?.[0];
     if (membershipResult.error || (membership?.role !== 'manager' && membership?.role !== 'cashier')) return false;
     const overrides = membership.permission_overrides as PermissionOverrides | null | undefined;
+    let customRole: AuthUser['customRole'] = null;
+    if (membership.custom_role_id) {
+      const { data: roleRow } = await api.from('business_custom_roles')
+        .select('id, name, base_role, permissions').eq('id', membership.custom_role_id).maybeSingle();
+      if (roleRow && roleRow.base_role === membership.role) {
+        customRole = { id: roleRow.id as string, name: roleRow.name as string, permissions: (roleRow.permissions as string[] | null) ?? [] };
+      }
+    }
     setCurrentUser((user) => user ? {
       ...user,
       role: membership.role as UserRole,
       permissionOverrides: { granted: overrides?.granted ?? [], revoked: overrides?.revoked ?? [] },
+      customRole,
     } : user);
     const perms = { ...DEFAULT_DYNAMIC };
     (permissionsResult.data ?? []).forEach((row: { role: string; permissions: string[] }) => {
@@ -222,6 +233,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { api.removeChannel(channel); };
   }, [currentUser, permissionBusinessId]);
 
+  // The owner edits or deletes the custom role this person holds: apply it straight away.
+  const customRoleId = currentUser?.customRole?.id;
+  useEffect(() => {
+    if (!customRoleId) return undefined;
+    const channel = api
+      .channel(`my_custom_role_${customRoleId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'business_custom_roles', filter: `id=eq.${customRoleId}` },
+        (payload) => {
+          const row = payload.new as { id?: string; name?: string; permissions?: string[] } | null;
+          setCurrentUser((user) => {
+            if (!user?.customRole || user.customRole.id !== customRoleId) return user;
+            if (payload.eventType === 'DELETE' || !row?.id) return { ...user, customRole: null };
+            return { ...user, customRole: { id: row.id, name: row.name ?? user.customRole.name, permissions: row.permissions ?? [] } };
+          });
+        },
+      )
+      .subscribe();
+    return () => { api.removeChannel(channel); };
+  }, [customRoleId]);
+
   // Subscribe to own profile changes (e.g. owner updates permission overrides)
   useEffect(() => {
     if (!currentUser?.id) return;
@@ -233,7 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (payload) => {
           const updated = mapRow(payload.new as Record<string, unknown>);
           setCurrentUser((existing) => updated.businessAccess === 'assigned' && existing
-            ? { ...updated, role: existing.role }
+            ? { ...updated, role: existing.role, customRole: existing.customRole }
             : updated);
         },
       )
@@ -373,7 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data) {
       const user = mapRow(data as Record<string, unknown>);
       setCurrentUser((existing) => user.businessAccess === 'assigned' && existing
-        ? { ...user, role: existing.role }
+        ? { ...user, role: existing.role, customRole: existing.customRole }
         : user);
     }
     return { success: true };
@@ -394,6 +427,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { granted, revoked } = currentUser.permissionOverrides;
     if (revoked.includes(permission)) return false;
     if (granted.includes(permission)) return true;
+    if (currentUser.customRole) return currentUser.customRole.permissions.includes(permission);
     return rolePermissions[currentUser.role as 'manager' | 'cashier']?.includes(permission) ?? false;
   };
 

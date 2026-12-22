@@ -1,6 +1,8 @@
 // User management (previously the create-user / update-user / add-existing-user /
 // resend-invite server functions). Same rules, now in transactions.
+import { rm } from 'node:fs/promises';
 import { one, query, transaction } from './db.js';
+import { uploadPath } from './storage.js';
 import { HttpError, readJson, send } from './http.js';
 import { requireUser } from './tokens.js';
 import { sendInvite } from './auth.js';
@@ -27,6 +29,20 @@ async function rateLimitActor(actorId, action, max, windowSeconds, businessId = 
     if (error.code !== 'P0001') throw error;
     throw new HttpError(429, 'Too many attempts. Please wait a moment and try again.');
   }
+}
+
+// A custom role named in a request: it must belong to the business and sit on the chosen level.
+// Returns { keep: true } when the request doesn't mention one (older screens), so it is left as it is.
+async function customRoleFor(p, businessId, role) {
+  if (p.customRoleId === undefined) return { keep: true, id: null };
+  const id = typeof p.customRoleId === 'string' && p.customRoleId.trim() ? p.customRoleId.trim() : null;
+  if (!id || role === 'owner') return { keep: false, id: null };
+  const r = await one('select business_id, base_role, name from public.business_custom_roles where id = $1', [id]);
+  if (!r || r.business_id !== businessId) throw new HttpError(400, 'That role is no longer available. Pick another role.');
+  if (r.base_role !== role) {
+    throw new HttpError(400, `The ${r.name} role is for ${r.base_role === 'manager' ? 'managers' : 'attendants'}. Pick another role.`);
+  }
+  return { keep: false, id };
 }
 
 async function ownedBusinessIds(actorId) {
@@ -69,6 +85,7 @@ async function createUserHandler(req, res) {
 
   const accessible = await ownedBusinessIds(actor.id);
   if (role !== 'owner' && !accessible.includes(businessId)) throw new HttpError(403, 'You do not have access to the selected business.');
+  const customRole = role === 'owner' ? { id: null } : await customRoleFor(p, businessId, role);
   const business = businessId ? await one('select business_name from public.businesses where id = $1', [businessId]) : null;
 
   const { user, profile } = await transaction(async (client) => {
@@ -94,8 +111,8 @@ async function createUserHandler(req, res) {
     const memberships = role === 'owner' ? accessible : [businessId];
     for (const bid of memberships) {
       await client.query(
-        'insert into public.business_users (business_id, user_id, role, permission_overrides) values ($1, $2, $3, $4::jsonb)',
-        [bid, created.id, role, JSON.stringify(overrides)],
+        'insert into public.business_users (business_id, user_id, role, permission_overrides, custom_role_id) values ($1, $2, $3, $4::jsonb, $5)',
+        [bid, created.id, role, JSON.stringify(overrides), role === 'owner' ? null : customRole.id],
       );
     }
     // business_name / invited_by are shown in the invite email and on the accept page
@@ -123,60 +140,133 @@ async function createUserHandler(req, res) {
 }
 
 // ---------------------------------------------------------------- update-user
+// Changes a person's name, status, permissions and role in one business. Role changes:
+//   manager <-> attendant  in the business being edited (they can also be moved to another business)
+//   staff   -> owner       co-owner of all the main owner's active businesses, as when adding an owner
+//   owner   -> staff       a co-owner goes back to staff, assigned to one business
 async function updateUserHandler(req, res) {
   const actor = await activeOwner(req, 'Only an active business owner can edit users.');
   const p = await readJson(req);
   if (typeof p.userId !== 'string') throw new HttpError(400, 'User ID is required.');
   const name = typeof p.name === 'string' ? p.name.trim() : '';
   if (!name || name.length > 100) throw new HttpError(400, 'A valid name is required.');
-  if (!['owner', 'manager', 'cashier'].includes(p.role)) throw new HttpError(400, 'Invalid user role.');
+  const role = p.role;
+  if (!['owner', 'manager', 'cashier'].includes(role)) throw new HttpError(400, 'Invalid user role.');
   if (!['Active', 'Inactive'].includes(p.status)) throw new HttpError(400, 'Invalid user status.');
   if (p.password !== undefined) validatePassword(p.password);
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const targetBusinessId = str(p.businessId);
+  const fromBusinessId = str(p.fromBusinessId);
 
   const target = await one('select * from public.profiles where id = $1', [p.userId]);
   if (!target) throw new HttpError(404, 'User not found.');
   if (target.id === actor.id) throw new HttpError(403, 'Edit your own account in account settings.');
-  if (target.role === 'owner' || p.role === 'owner') throw new HttpError(403, 'Owner accounts cannot be changed here.');
-  if (target.account_owner_id !== actor.id) throw new HttpError(403, 'This user belongs to another owner.');
 
-  const ownedIds = new Set(await ownedBusinessIds(actor.id));
-  // include inactive businesses the owner owns (matches previous behaviour)
-  for (const r of (await query('select id from public.businesses where owner_id = $1', [actor.id])).rows) ownedIds.add(r.id);
-  const { rows: links } = await query('select business_id from public.business_users where user_id = $1', [target.id]);
-  const linkedIds = links.map((l) => l.business_id);
-  if (!(target.primary_business_id && ownedIds.has(target.primary_business_id)) && !linkedIds.some((id) => ownedIds.has(id))) {
-    throw new HttpError(403, 'This user does not belong to your business.');
+  // The business the edit is made from decides whose team this is.
+  const contextId = fromBusinessId ?? targetBusinessId ?? target.primary_business_id;
+  const context = contextId ? await one('select id, owner_id from public.businesses where id = $1', [contextId]) : null;
+  if (!context) throw new HttpError(400, 'Select one of your active businesses.');
+  const actorOwnsContext = context.owner_id === actor.id || Boolean(await one(
+    `select 1 from public.business_users where business_id = $1 and user_id = $2 and role = 'owner'`, [context.id, actor.id]));
+  if (!actorOwnsContext) throw new HttpError(403, 'You do not have access to this business.');
+  const mainOwner = context.owner_id;
+  const isMainOwner = actor.id === mainOwner;
+
+  const { rows: links } = await query(
+    `select bu.business_id, bu.role, b.owner_id from public.business_users bu
+       join public.businesses b on b.id = bu.business_id where bu.user_id = $1`, [target.id]);
+  if (links.some((l) => l.owner_id !== mainOwner)) {
+    throw new HttpError(403, `${target.name} also works for another business owner, so their role can't be changed here.`);
   }
-  if (linkedIds.some((id) => !ownedIds.has(id))) throw new HttpError(403, 'This user also belongs to another owner.');
 
-  const businessId = p.businessId;
-  if (!businessId || !ownedIds.has(businessId)) throw new HttpError(400, 'Select one of your active businesses.');
-  const business = await one('select status from public.businesses where id = $1', [businessId]);
-  if (business?.status !== 'active') throw new HttpError(400, 'The assigned business must be active.');
-  const overrides = p.permissionOverrides;
+  if (target.role === 'owner') {
+    if (await one('select 1 from public.businesses where owner_id = $1 limit 1', [target.id])) {
+      throw new HttpError(403, `${target.name} runs their own business on GeoStella, so their role can't be changed here.`);
+    }
+    if (!links.some((l) => l.role === 'owner')) throw new HttpError(403, 'This user does not belong to your business.');
+    if (!isMainOwner) throw new HttpError(403, "Only the business's main owner can change another owner.");
+  } else {
+    if (target.account_owner_id !== mainOwner && target.account_owner_id !== actor.id) {
+      throw new HttpError(403, 'This user belongs to another owner.');
+    }
+    const primaryOwner = target.primary_business_id
+      ? (await one('select owner_id from public.businesses where id = $1', [target.primary_business_id]))?.owner_id
+      : null;
+    if (!links.length && primaryOwner !== mainOwner) throw new HttpError(403, 'This user does not belong to your business.');
+  }
+  if (role === 'owner' && target.role !== 'owner' && !isMainOwner) {
+    throw new HttpError(403, "Only the business's main owner can make someone an owner.");
+  }
+
+  const overrides = role === 'owner' ? { granted: [], revoked: [] } : p.permissionOverrides;
   if (!validOverrides(overrides)) throw new HttpError(400, 'Invalid permissions.');
 
-  await rateLimitActor(actor.id, 'edge:update-user', 10, 600);
+  const { rows: ownerBusinesses } = await query(
+    `select id from public.businesses where owner_id = $1 and status = 'active'`, [mainOwner]);
+  const activeIds = new Set(ownerBusinesses.map((b) => b.id));
+  if (role !== 'owner' && (!targetBusinessId || !activeIds.has(targetBusinessId))) {
+    throw new HttpError(400, 'Select one of your active businesses.');
+  }
+  const customRole = role === 'owner' ? { keep: false, id: null } : await customRoleFor(p, targetBusinessId, role);
+  // Keep the current custom role only when the screen didn't say and the person stays in this business.
+  const membershipUpsert =
+    `insert into public.business_users (business_id, user_id, role, permission_overrides, custom_role_id)
+     values ($1, $2, $3, $4::jsonb, $5)
+     on conflict (business_id, user_id) do update set role = excluded.role, permission_overrides = excluded.permission_overrides,
+       custom_role_id = case when $6::boolean then public.business_users.custom_role_id else excluded.custom_role_id end`;
+  const membershipArgs = [targetBusinessId, target.id, role, JSON.stringify(overrides), customRole.id, customRole.keep];
 
+  await rateLimitActor(actor.id, 'edge:update-user', 60, 600);
+
+  const color = role === 'manager' ? 'bg-emerald-600' : role === 'cashier' ? 'bg-amber-600' : 'bg-indigo-600';
   const profile = await transaction(async (client) => {
-    await client.query(
-      `insert into public.business_users (business_id, user_id, role, permission_overrides) values ($1, $2, $3, $4::jsonb)
-       on conflict (business_id, user_id) do update set role = excluded.role, permission_overrides = excluded.permission_overrides`,
-      [businessId, target.id, p.role, JSON.stringify(overrides)],
-    );
-    // The membership owns the role; profiles.role only mirrors the primary business.
-    const isPrimary = target.primary_business_id === businessId;
-    const { rows } = await client.query(
-      `update public.profiles set name = $2, role = $3, status = $4, initials = $5, permission_overrides = $6::jsonb,
-         primary_business_id = $7, business_access = 'assigned' where id = $1 returning *`,
-      [target.id, name, isPrimary ? p.role : target.role, p.status, initials(name),
-        JSON.stringify(isPrimary ? overrides : target.permission_overrides), target.primary_business_id ?? businessId],
-    );
-    if (!rows[0]) throw new HttpError(500, 'The profile update returned no row and was rolled back.');
+    let row;
+    if (role === 'owner') {
+      // Existing links first, so the one-shop rule for attendants never sees a half-changed person.
+      await client.query(
+        `update public.business_users set role = 'owner', permission_overrides = '{"granted":[],"revoked":[]}'::jsonb, custom_role_id = null where user_id = $1`,
+        [target.id]);
+      for (const { id } of ownerBusinesses) {
+        await client.query(
+          `insert into public.business_users (business_id, user_id, role, permission_overrides)
+           values ($1, $2, 'owner', '{"granted":[],"revoked":[]}'::jsonb) on conflict (business_id, user_id) do nothing`,
+          [id, target.id]);
+      }
+      ({ rows: [row] } = await client.query(
+        `update public.profiles set name = $2, role = 'owner', status = $3, initials = $4,
+           permission_overrides = '{"granted":[],"revoked":[]}'::jsonb, primary_business_id = null,
+           account_owner_id = null, avatar_color = $5 where id = $1 returning *`,
+        [target.id, name, p.status, initials(name), color]));
+    } else if (target.role === 'owner') {
+      // A co-owner goes back to staff: tied to the main owner and to one business.
+      ({ rows: [row] } = await client.query(
+        `update public.profiles set name = $2, role = $3, status = $4, initials = $5, permission_overrides = $6::jsonb,
+           primary_business_id = $7, account_owner_id = $8, business_access = 'assigned', avatar_color = $9
+         where id = $1 returning *`,
+        [target.id, name, role, p.status, initials(name), JSON.stringify(overrides), targetBusinessId, mainOwner, color]));
+      await client.query('delete from public.business_users where user_id = $1 and business_id <> $2', [target.id, targetBusinessId]);
+      await client.query(membershipUpsert, membershipArgs);
+    } else {
+      // Moving to another business: leave the one being edited first.
+      const moving = Boolean(fromBusinessId && fromBusinessId !== targetBusinessId && links.some((l) => l.business_id === fromBusinessId));
+      if (moving) await client.query('delete from public.business_users where user_id = $1 and business_id = $2', [target.id, fromBusinessId]);
+      await client.query(membershipUpsert, membershipArgs);
+      // The membership owns the role; profiles.role only mirrors the primary business.
+      const primary = !target.primary_business_id || (moving && target.primary_business_id === fromBusinessId)
+        ? targetBusinessId : target.primary_business_id;
+      const isPrimary = primary === targetBusinessId;
+      ({ rows: [row] } = await client.query(
+        `update public.profiles set name = $2, role = $3, status = $4, initials = $5, permission_overrides = $6::jsonb,
+           primary_business_id = $7, business_access = 'assigned', avatar_color = $8 where id = $1 returning *`,
+        [target.id, name, isPrimary ? role : target.role, p.status, initials(name),
+          JSON.stringify(isPrimary ? overrides : target.permission_overrides), primary,
+          isPrimary ? color : target.avatar_color]));
+    }
+    if (!row) throw new HttpError(500, 'The profile update returned no row and was rolled back.');
     if (p.password) await setPassword(client, target.id, p.password);
-    return rows[0];
+    return row;
   });
-  return send(req, res, 200, { profile });
+  return send(req, res, 200, { profile, role });
 }
 
 // ---------------------------------------------------------------- add-existing-user
@@ -208,10 +298,11 @@ async function addExistingUserHandler(req, res) {
   if (await one('select 1 from public.business_users where business_id = $1 and user_id = $2', [businessId, target.id])) {
     throw new HttpError(409, 'This user already belongs to the selected business.');
   }
+  const customRole = await customRoleFor(p, businessId, role);
   await rateLimitActor(actor.id, 'edge:add-existing-user', 20, 600, businessId);
   await query(
-    'insert into public.business_users (business_id, user_id, role, permission_overrides) values ($1, $2, $3, $4::jsonb)',
-    [businessId, target.id, role, JSON.stringify(overrides)],
+    'insert into public.business_users (business_id, user_id, role, permission_overrides, custom_role_id) values ($1, $2, $3, $4::jsonb, $5)',
+    [businessId, target.id, role, JSON.stringify(overrides), customRole.id],
   );
   return send(req, res, 200, { profile: target, role, permissionOverrides: overrides });
 }
@@ -250,9 +341,74 @@ async function resendInviteHandler(req, res) {
   return send(req, res, 200, { sent: true, email: target.email });
 }
 
+// ---------------------------------------------------------------- remove-user
+// scope 'business': take away access to one business (they keep their other businesses).
+// scope 'account': delete the staff login completely, which frees the email. Sales, receipts and
+// activity entries keep the person's name, so history and reports are unchanged.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function removeUserHandler(req, res) {
+  const actor = await activeOwner(req, 'Only an active business owner can remove users.');
+  const p = await readJson(req);
+  const userId = String(p.userId ?? '').trim();
+  const businessId = String(p.businessId ?? '').trim();
+  const scope = p.scope === 'account' ? 'account' : 'business';
+  if (!UUID_RE.test(userId) || !UUID_RE.test(businessId)) throw new HttpError(400, 'Choose the user and the business.');
+
+  const target = await one('select id, name, role, account_owner_id, primary_business_id from public.profiles where id = $1', [userId]);
+  if (!target) throw new HttpError(404, 'This user no longer exists. Refresh the page.');
+  if (target.id === actor.id) throw new HttpError(403, "You can't remove your own account.");
+  if (target.role === 'owner') throw new HttpError(403, 'Owner accounts cannot be removed here.');
+
+  // Every business this owner owns, whatever its status, so staff of archived businesses can be removed too.
+  const ownedIds = new Set(await ownedBusinessIds(actor.id));
+  for (const r of (await query('select id from public.businesses where owner_id = $1', [actor.id])).rows) ownedIds.add(r.id);
+  if (!ownedIds.has(businessId)) throw new HttpError(403, 'Select one of your businesses.');
+
+  const { rows: links } = await query('select business_id from public.business_users where user_id = $1', [target.id]);
+  const linkedIds = links.map((l) => l.business_id);
+  if (!linkedIds.includes(businessId)) throw new HttpError(404, `${target.name} is not part of this business any more. Refresh the page.`);
+  const others = linkedIds.filter((id) => id !== businessId);
+
+  await rateLimitActor(actor.id, 'edge:remove-user', 20, 600);
+
+  if (scope === 'business') {
+    if (!others.length) {
+      throw new HttpError(409, `This is ${target.name}'s only business. Remove them completely instead.`, 'only_business');
+    }
+    await transaction(async (client) => {
+      // Move their main business first: managers and attendants must always have one.
+      if (target.primary_business_id === businessId) {
+        await client.query('update public.profiles set primary_business_id = $2 where id = $1', [target.id, others[0]]);
+      }
+      await client.query('delete from public.business_users where business_id = $1 and user_id = $2', [businessId, target.id]);
+    });
+    return send(req, res, 200, { removed: 'business' });
+  }
+
+  if (target.account_owner_id !== actor.id) {
+    throw new HttpError(403, `${target.name} was added by another owner, so only that owner can delete the login. You can still remove them from this business.`);
+  }
+  if (others.some((id) => !ownedIds.has(id))) {
+    throw new HttpError(403, `${target.name} also works for another owner. You can remove them from this business only.`);
+  }
+
+  await transaction(async (client) => {
+    // Their profile picture records; the files themselves are removed from disk below.
+    await client.query("select set_config('storage.allow_delete_query', 'true', true)");
+    await client.query("delete from storage.objects where bucket_id = 'profile-images' and name like $1 || '/%'", [target.id]);
+    // Deleting the login removes the profile, memberships, sessions and email links with it.
+    await client.query('delete from auth.users where id = $1', [target.id]);
+  });
+  await rm(uploadPath('profile-images', target.id), { recursive: true, force: true })
+    .catch((error) => console.error('[admin] profile picture cleanup failed:', error.message));
+  return send(req, res, 200, { removed: 'account' });
+}
+
 export const adminRoutes = {
   'POST /api/functions/create-user': createUserHandler,
   'POST /api/functions/update-user': updateUserHandler,
   'POST /api/functions/add-existing-user': addExistingUserHandler,
   'POST /api/functions/resend-invite': resendInviteHandler,
+  'POST /api/functions/remove-user': removeUserHandler,
 };

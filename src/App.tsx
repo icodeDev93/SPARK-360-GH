@@ -10,6 +10,7 @@ import { SubscriptionProvider } from "./contexts/SubscriptionContext";
 import { useEffect } from "react";
 import GlobalErrorBanner from "./components/feature/GlobalErrorBanner";
 import TooltipLayer from "./components/ui/TooltipLayer";
+import RouteMeta from "./router/RouteMeta";
 import { reportAppError } from "./lib/appErrors";
 
 function App() {
@@ -46,6 +47,7 @@ function App() {
               <SidebarProvider>
                 <FeedbackModalProvider>
                   <GlobalErrorBanner />
+                  <RouteMeta />
                   <AppRoutes />
                   <TooltipLayer />
                 </FeedbackModalProvider>

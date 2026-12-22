@@ -20,6 +20,9 @@ type Row = {
   email?: string | null;
   avatar_url?: string | null;
   notes?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  location_code?: string | null;
   created_at?: string;
 };
 
@@ -29,6 +32,9 @@ const toCustomer = (r: Row): Customer => ({
   phone: r.phone ?? '',
   email: r.email ?? '',
   address: r.address ?? '',
+  latitude: r.latitude == null ? null : Number(r.latitude),
+  longitude: r.longitude == null ? null : Number(r.longitude),
+  locationCode: r.location_code ?? '',
   remarks: r.remarks ?? r.notes ?? '',
   debtLimit: r.debt_limit ?? 0,
   visitingDay: r.visiting_day ?? 'Sunday',

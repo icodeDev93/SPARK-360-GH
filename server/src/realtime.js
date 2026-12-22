@@ -7,7 +7,7 @@ import { config } from './config.js';
 import { pool, withUser } from './db.js';
 import { verifyAccessToken } from './tokens.js';
 
-const WATCHED = new Set(['bank_deposits', 'banks', 'business_role_permissions', 'credit_payments', 'customers',
+const WATCHED = new Set(['bank_deposits', 'banks', 'business_role_permissions', 'business_custom_roles', 'credit_payments', 'customers',
   'expense_categories', 'expenses', 'inventory', 'inventory_categories', 'profiles', 'purchases', 'receipts',
   'sale_items', 'sales', 'suppliers', 'user_logs', 'deliveries', 'delivery_riders',
   'payroll_settings', 'payroll_employees', 'payroll_employee_items', 'payroll_runs', 'payroll_run_lines',

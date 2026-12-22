@@ -66,7 +66,16 @@ const ITEM_KINDS: { value: ItemKind; label: string; examples: string; icon: stri
   { value: 'goods', label: 'Drink or packaged item', examples: 'Coke, water, biscuits', icon: 'ri-cup-line' },
   { value: 'batch', label: 'Food cooked in batches', examples: 'Jollof, waakye, meat pies', icon: 'ri-restaurant-2-line' },
   { value: 'made', label: 'Food made to order', examples: 'Fried rice, grilled tilapia', icon: 'ri-fire-line' },
+  { value: 'amount', label: 'Food sold by amount', examples: 'Waakye of ₵10, fish of ₵5, shito', icon: 'ri-coins-line' },
 ];
+
+/** "5, 10, 15" -> [5, 10, 15]; null when something typed isn't a number. */
+function parseAmounts(text: string): number[] | null {
+  const parts = text.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean);
+  const values = parts.map(Number);
+  if (values.some((value) => !Number.isFinite(value) || value <= 0)) return null;
+  return [...new Set(values.map((value) => Math.round(value * 100) / 100))].sort((a, b) => a - b);
+}
 
 /** "Jollof Rice (Large)" -> "JOLLOF-RICE-LARGE" */
 function codeFromName(name: string): string {
@@ -92,15 +101,19 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
   const [previewUrl, setPreviewUrl] = useState('');
   const [imageError, setImageError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [quickText, setQuickText] = useState('');
+  const [amountError, setAmountError] = useState('');
 
   useEffect(() => {
     if (item) {
       const { stockStatus: _s, marginPerUnit: _m, ...rest } = item;
       setForm({ ...EMPTY, ...rest, itemKind: rest.itemKind ?? (rest.trackStock === false ? 'made' : 'goods') });
+      setQuickText((rest.quickAmounts ?? []).join(', '));
       setSupplierSearch(rest.supplier);
       setPreviewUrl(rest.image);
     } else {
       setForm(EMPTY);
+      setQuickText('');
       setSupplierSearch('');
       setPreviewUrl('');
     }
@@ -109,6 +122,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
     setSupplierOpen(false);
     setCodeTouched(false);
     setFormError('');
+    setAmountError('');
     setSelectedImage(null);
     setImageError('');
     setNewCategory(null);
@@ -145,7 +159,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
         ...prev,
         ...portions,
         itemKind: next,
-        trackStock: next !== 'made',
+        trackStock: next !== 'made' && next !== 'amount',
         itemId: !item && !codeTouched && next !== 'goods' ? codeFromName(prev.productName) : prev.itemId,
       };
     });
@@ -245,19 +259,35 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
     }
     setFormError('');
 
+    let minAmount = 0;
+    let quickAmounts: number[] = [];
+    if (kind === 'amount') {
+      minAmount = Math.round(Math.max(0, form.minAmount ?? 0) * 100) / 100;
+      if (minAmount <= 0) { setAmountError('Enter the lowest amount a customer can buy, e.g. 5.'); return; }
+      if (minAmount > 10000) { setAmountError('The lowest amount can be up to ₵10,000.'); return; }
+      const parsed = parseAmounts(quickText);
+      if (parsed === null) { setAmountError('Quick amounts must be numbers separated by commas, e.g. 5, 10, 15, 20.'); return; }
+      if (parsed.some((value) => value < minAmount)) { setAmountError(`Quick amounts can't be below the lowest amount (₵${minAmount.toFixed(2)}).`); return; }
+      if (parsed.some((value) => value > 10000)) { setAmountError('Quick amounts can be up to ₵10,000.'); return; }
+      if (parsed.length > 8) { setAmountError('Add up to 8 quick amounts.'); return; }
+      quickAmounts = parsed;
+    }
+
     if (isFood) {
       let uploadedFood: UploadedFile | null = null;
       try {
         setSaving(true);
         uploadedFood = await uploadImage();
-        const price = Math.max(0, form.singleSellingPrice);
+        const price = kind === 'amount' ? minAmount : Math.max(0, form.singleSellingPrice);
         const portions = kind === 'batch' ? Math.max(0, Math.floor(form.singleQuantity)) : 0;
         const alertBelow = kind === 'batch' ? Math.max(0, Math.floor(form.stockLimit)) : 0;
         // Food is sold per portion. Ingredients are recorded as expenses, so cost price stays 0.
         await onSave({
           ...form,
           itemKind: kind,
-          trackStock: kind !== 'made',
+          trackStock: kind !== 'made' && kind !== 'amount',
+          minAmount,
+          quickAmounts,
           itemId: code,
           productName: sanitizeText(form.productName),
           description: sanitizeMultiline(form.description),
@@ -582,11 +612,27 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
           {isFood ? (
           <>
           <SectionHeader>Price</SectionHeader>
+          {kind === 'amount' ? (
+            <>
+              <div>
+                <label htmlFor="item-min-amount" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Lowest Amount a Customer Can Buy (₵) <RequiredMark /></label>
+                <input id="item-min-amount" required type="number" min={0.01} step={0.01} value={form.minAmount || ''} onChange={(e) => { set('minAmount', parseFloat(e.target.value) || 0); setAmountError(''); }} placeholder="e.g. 5" className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+                <p className="mt-1 text-xs text-slate-400">The till won't accept less than this.</p>
+              </div>
+              <div>
+                <label htmlFor="item-quick-amounts" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Quick Amounts at the Till (₵)</label>
+                <input id="item-quick-amounts" value={quickText} onChange={(e) => { setQuickText(e.target.value); setAmountError(''); }} placeholder="e.g. 5, 10, 15, 20" maxLength={80} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+                <p className="mt-1 text-xs text-slate-400">One-tap buttons for the amounts customers ask for most. Up to 8, separated by commas. Leave empty to use multiples of the lowest amount.</p>
+              </div>
+              {amountError && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert">{amountError}</p>}
+            </>
+          ) : (
           <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Selling Price per Portion (₵) <RequiredMark /></label>
             <input required type="number" min={0} step={0.01} value={form.singleSellingPrice} onChange={(e) => setNumber('singleSellingPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             <p className="mt-1 text-xs text-slate-400">Selling more than one size? Add each size as its own item, e.g. “Jollof Rice (Small)” and “Jollof Rice (Large)”.</p>
           </div>
+          )}
           <p className="text-xs text-slate-500 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
             <i className="ri-lightbulb-line text-amber-500 mr-1"></i>
             No cost price is needed. Record what you buy for cooking (rice, oil, meat…) under Expenses as “Food ingredients”, so food cost is counted once.
@@ -623,7 +669,9 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
             </>
           ) : (
             <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-              Cooked when a customer orders, so it can always be sold and no stock is counted.
+              {kind === 'amount'
+                ? 'The customer says how much they want to spend, e.g. waakye of ₵10, and the cashier enters that amount. No stock is counted.'
+                : 'Cooked when a customer orders, so it can always be sold and no stock is counted.'}
             </p>
           )}
           </>

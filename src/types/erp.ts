@@ -2,7 +2,7 @@
 
 export type StockStatus = 'OK' | 'LOW' | 'OUT OF STOCK';
 
-export type ItemKind = 'goods' | 'batch' | 'made';
+export type ItemKind = 'goods' | 'batch' | 'made' | 'amount';
 
 export interface InventoryItem {
   itemId: string;
@@ -33,6 +33,9 @@ export interface InventoryItem {
   trackStock?: boolean;
   /** Restaurants: goods (drinks, resold items), batch (cooked in batches) or made (cooked to order). */
   itemKind?: ItemKind;
+  /** Food sold by amount: the lowest amount a customer can buy, and the till's quick amounts. */
+  minAmount?: number;
+  quickAmounts?: number[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -137,6 +140,10 @@ export interface Customer {
   avatar: string;
   lastOrderDate: string;
   notes?: string;
+  /** Remembered delivery location (from their latest located delivery). */
+  latitude?: number | null;
+  longitude?: number | null;
+  locationCode?: string;
 }
 
 // ─── Suppliers ────────────────────────────────────────────────────────────────
@@ -234,6 +241,11 @@ export interface DeliveryInput {
   customerName: string;
   customerPhone: string;
   address: string;
+  /** Map position of the delivery, when one was picked or read from a link. */
+  latitude: number | null;
+  longitude: number | null;
+  /** GhanaPost GPS digital address, e.g. GA-123-4567 ('' when none). */
+  locationCode: string;
   itemsSummary: string;
   orderAmount: number;
   deliveryFee: number;
@@ -247,6 +259,8 @@ export interface DeliveryInput {
   deliveryService: string;
   status: DeliveryStatus;
   notes: string;
+  /** When the details were last sent to the rider on WhatsApp. Set to any value to mark it now; never cleared. */
+  whatsappSentAt: string | null;
 }
 
 export interface DeliveryRecord extends DeliveryInput {

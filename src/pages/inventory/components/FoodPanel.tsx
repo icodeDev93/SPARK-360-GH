@@ -4,6 +4,7 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useAuth } from '@/hooks/useAuth';
 import type { InventoryItem } from '@/types/erp';
+import AmountSalesReview from './AmountSalesReview';
 
 /**
  * Restaurants only: record food cooked in batches ("Cooked today") and food thrown away ("Waste"),
@@ -41,6 +42,7 @@ export default function FoodPanel({ items }: { items: InventoryItem[] }) {
     [items],
   );
 
+  const hasAmountItems = items.some((item) => item.itemKind === 'amount');
   const [itemCode, setItemCode] = useState('');
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
@@ -112,6 +114,7 @@ export default function FoodPanel({ items }: { items: InventoryItem[] }) {
   );
 
   return (
+    <div className="space-y-6">
     <div className={canRecord ? 'grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]' : 'grid gap-4'}>
       {!canRecord && (
         <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
@@ -266,6 +269,8 @@ export default function FoodPanel({ items }: { items: InventoryItem[] }) {
           </div>
         )}
       </div>
+    </div>
+    {canRecord && hasAmountItems && <AmountSalesReview />}
     </div>
   );
 }

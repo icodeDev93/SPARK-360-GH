@@ -1,5 +1,5 @@
 import RowActions from '@/components/ui/RowActions';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import Paginator from '@/components/ui/Paginator';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,9 +13,15 @@ import { writeLog } from '@/lib/activityLog';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 import { dateRangeLabel, exportRowsCsv, exportRowsPdf, formatCurrency, isWithinDateRange, type ExportColumn } from '@/lib/exportRecords';
 import type { DeliveryInput, DeliveryRecord, DeliveryStatus } from '@/types/erp';
-import { DELIVERY_STATUS_META, EMPTY_DELIVERY, riderLabel, useDeliveries } from '@/hooks/useDeliveries';
+import { DELIVERY_STATUS_META, EMPTY_DELIVERY, hasRider, riderLabel, useDeliveries } from '@/hooks/useDeliveries';
 import DeliveryFormModal, { type DeliveryFormMode } from './components/DeliveryFormModal';
 import RidersPanel from './components/RidersPanel';
+import { deliveryMessage, directionsLink, formatLatLng, mapsLink, whatsappLink, whatsappNumber } from '@/lib/deliveryLocation';
+
+const PinMap = lazy(() => import('@/components/maps/PinMap'));
+
+/** Free Google embedded map (Maps Embed API). Used only when a key is set; otherwise the free OpenStreetMap map. */
+const GOOGLE_EMBED_KEY = (import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY as string | undefined) ?? '';
 
 const PAGE_SIZE = 20;
 
@@ -64,6 +70,9 @@ const toInput = (d: DeliveryRecord): DeliveryInput => ({
   customerName: d.customerName,
   customerPhone: d.customerPhone,
   address: d.address,
+  latitude: d.latitude,
+  longitude: d.longitude,
+  locationCode: d.locationCode,
   itemsSummary: d.itemsSummary,
   orderAmount: d.orderAmount,
   deliveryFee: d.deliveryFee,
@@ -75,6 +84,7 @@ const toInput = (d: DeliveryRecord): DeliveryInput => ({
   deliveryService: d.deliveryService,
   status: d.status,
   notes: d.notes,
+  whatsappSentAt: d.whatsappSentAt,
 });
 
 function StatusBadge({ status }: { status: DeliveryStatus }) {
@@ -96,7 +106,7 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
 }
 
 export default function DeliveriesPage() {
-  const { deliveries, loading, counts, addDelivery, updateDelivery, deleteDelivery } = useDeliveries();
+  const { deliveries, loading, counts, addDelivery, updateDelivery, markWhatsappSent, deleteDelivery } = useDeliveries();
   const { invoices } = useSalesLog();
   const { customers } = useCustomers();
   const { settings } = useSettings();
@@ -173,13 +183,14 @@ export default function DeliveriesPage() {
     try {
       if (formMode === 'new') {
         const saved = await addDelivery(input);
-        log('create', `Recorded delivery ${ref(saved)} to ${saved.address}${saved.status === 'on_the_way' ? `, sent out with ${riderLabel(saved)}` : ''}`);
+        log('create', `Recorded delivery ${ref(saved)} to ${saved.address}${saved.status === 'on_the_way' ? `, sent out with ${riderLabel(saved)}` : ''}${saved.whatsappSentAt ? ', details sent on WhatsApp' : ''}`);
       } else if (formTarget) {
         const saved = await updateDelivery(formTarget.deliveryId, input);
+        const sentWhatsapp = saved.whatsappSentAt !== formTarget.whatsappSentAt ? ', details sent on WhatsApp' : '';
         if (formMode === 'send') {
-          log('edit', `Sent out delivery ${ref(saved)} with ${riderLabel(saved)}`);
+          log('edit', `Sent out delivery ${ref(saved)} with ${riderLabel(saved)}${sentWhatsapp}`);
         } else {
-          log('edit', `Edited delivery ${ref(saved)}${saved.status !== formTarget.status ? ` - status: ${DELIVERY_STATUS_META[saved.status].label}` : ''}`);
+          log('edit', `Edited delivery ${ref(saved)}${saved.status !== formTarget.status ? ` - status: ${DELIVERY_STATUS_META[saved.status].label}` : ''}${sentWhatsapp}`);
         }
       }
       setFormMode(null);
@@ -189,6 +200,19 @@ export default function DeliveriesPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Opens WhatsApp with the details ready for the rider, and notes that it was sent. */
+  const sendOnWhatsapp = (d: DeliveryRecord) => {
+    const message = deliveryMessage({ ...d, businessName: activeBusiness?.businessName });
+    window.open(whatsappLink(d.riderPhone, message), '_blank', 'noopener,noreferrer');
+    if (readOnly) return;
+    void markWhatsappSent(d.deliveryId)
+      .then((saved) => {
+        log('edit', `Sent delivery ${ref(saved)} details to ${riderLabel(saved) || 'the rider'} on WhatsApp`);
+        if (viewTarget?.deliveryId === d.deliveryId) setViewTarget(saved);
+      })
+      .catch(() => { /* WhatsApp still opened; only the note that it was sent is missing. */ });
   };
 
   const markDelivered = async (d: DeliveryRecord) => {
@@ -445,6 +469,11 @@ export default function DeliveriesPage() {
                         <p className="font-semibold text-slate-800">{d.customerName}</p>
                         {d.customerPhone && <a href={`tel:${d.customerPhone}`} className="text-indigo-600 text-xs hover:underline">{d.customerPhone}</a>}
                         <p className="text-slate-500 text-xs line-clamp-2">{d.address}</p>
+                        {(d.latitude != null || d.locationCode) && (
+                          <a href={mapsLink(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-indigo-600 text-xs font-semibold hover:underline mt-0.5">
+                            <i className="ri-map-pin-2-line"></i>{d.latitude != null ? 'On the map' : d.locationCode}
+                          </a>
+                        )}
                       </td>
                       <td className="px-4 py-3 min-w-[150px]">
                         {riderLabel(d) ? (
@@ -469,6 +498,8 @@ export default function DeliveriesPage() {
                             label={`Actions for delivery to ${d.customerName || d.address}`}
                             actions={[
                               !readOnly && d.status === 'pending' && { label: 'Send out', icon: 'ri-send-plane-line', disabled: busy, onClick: () => openSend(d) },
+                              (d.status === 'pending' || d.status === 'on_the_way') && hasRider(d) && { label: `Send to ${d.riderName || d.deliveryService || 'rider'} on WhatsApp`, icon: 'ri-whatsapp-line', onClick: () => sendOnWhatsapp(d) },
+                              (d.status === 'pending' || d.status === 'on_the_way') && { label: 'Directions', icon: 'ri-direction-line', onClick: () => { window.open(directionsLink(d), '_blank', 'noopener,noreferrer'); } },
                               !readOnly && d.status === 'on_the_way' && { label: 'Mark as delivered', icon: 'ri-check-line', disabled: busy, onClick: () => { void markDelivered(d); } },
                               !readOnly && d.status === 'on_the_way' && { label: 'Not delivered', icon: 'ri-error-warning-line', disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); } },
                               !readOnly && { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(d) },
@@ -530,12 +561,13 @@ export default function DeliveriesPage() {
             <ol className="relative border-l-2 border-slate-100 ml-2 my-4 space-y-3">
               {[
                 { at: viewTarget.createdAt, label: `Recorded${viewTarget.createdByName ? ` by ${viewTarget.createdByName}` : ''}`, icon: 'ri-file-add-line' },
+                { at: viewTarget.whatsappSentAt, label: `Details sent to ${riderLabel(viewTarget) || 'the rider'} on WhatsApp`, icon: 'ri-whatsapp-line' },
                 { at: viewTarget.sentAt, label: `Left with ${riderLabel(viewTarget) || 'rider'}`, icon: 'ri-e-bike-2-line' },
                 { at: viewTarget.deliveredAt, label: `Delivered${viewTarget.sentAt ? ` (${duration(viewTarget.sentAt, viewTarget.deliveredAt)})` : ''}`, icon: 'ri-checkbox-circle-line' },
                 ...(viewTarget.status === 'failed' || viewTarget.status === 'cancelled'
                   ? [{ at: viewTarget.closedAt, label: DELIVERY_STATUS_META[viewTarget.status].label, icon: DELIVERY_STATUS_META[viewTarget.status].icon }]
                   : []),
-              ].filter((step) => step.at).map((step) => (
+              ].filter((step) => step.at).sort((a, b) => new Date(a.at as string).getTime() - new Date(b.at as string).getTime()).map((step) => (
                 <li key={step.label} className="ml-4">
                   <span className="absolute -left-[9px] w-4 h-4 rounded-full bg-indigo-100 border-2 border-white flex items-center justify-center"></span>
                   <p className="text-sm font-semibold text-slate-700"><i className={`${step.icon} text-slate-400 mr-1`}></i>{step.label}</p>
@@ -545,7 +577,40 @@ export default function DeliveriesPage() {
             </ol>
 
             <DetailRow label="Customer" value={<>{viewTarget.customerName}{viewTarget.customerPhone && <> · <a className="text-indigo-600" href={`tel:${viewTarget.customerPhone}`}>{viewTarget.customerPhone}</a></>}</>} />
-            <DetailRow label="Address" value={viewTarget.address} />
+            <DetailRow label="Address" value={<>
+              {viewTarget.address}
+              {viewTarget.locationCode && <span className="block text-xs text-slate-500 mt-0.5">GhanaPost GPS: {viewTarget.locationCode}</span>}
+            </>} />
+            {viewTarget.latitude != null && viewTarget.longitude != null && (
+              <div className="py-2.5 border-b border-slate-100">
+                {GOOGLE_EMBED_KEY ? (
+                  <iframe
+                    title="Delivery location"
+                    className="w-full h-48 rounded-xl border border-slate-200"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={`https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(GOOGLE_EMBED_KEY)}&q=${viewTarget.latitude},${viewTarget.longitude}&zoom=16`}
+                  />
+                ) : (
+                  <Suspense fallback={<div className="h-48 rounded-xl border border-slate-200 bg-slate-50" />}>
+                    <PinMap value={{ latitude: viewTarget.latitude, longitude: viewTarget.longitude }} className="h-48" />
+                  </Suspense>
+                )}
+                <p className="text-[11px] text-slate-400 mt-1">{formatLatLng({ latitude: viewTarget.latitude, longitude: viewTarget.longitude })}</p>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2 py-3 border-b border-slate-100">
+              <a href={directionsLink(viewTarget)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <i className="ri-direction-line"></i>Directions
+              </a>
+              {hasRider(viewTarget) ? (
+                <button type="button" onClick={() => sendOnWhatsapp(viewTarget)} className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 py-2 text-sm font-semibold text-white cursor-pointer" title={whatsappNumber(viewTarget.riderPhone) ? undefined : 'No WhatsApp number for this rider: WhatsApp will ask who to send it to'}>
+                  <i className="ri-whatsapp-line"></i>Send to rider
+                </button>
+              ) : (
+                <span className="flex items-center justify-center text-center text-xs text-slate-400">Choose a rider to send the details on WhatsApp</span>
+              )}
+            </div>
             <DetailRow label="Items" value={viewTarget.itemsSummary} />
             <DetailRow label="Amounts" value={`${money(viewTarget.orderAmount)} order · ${money(viewTarget.deliveryFee)} delivery fee`} />
             <DetailRow label="Delivered by" value={riderLabel(viewTarget) ? <>{riderLabel(viewTarget)} ({viewTarget.riderType === 'outside' ? 'outside service' : 'own rider'}){viewTarget.riderVehicle && <> · {viewTarget.riderVehicle}</>}{viewTarget.riderPhone && <> · <a className="text-indigo-600" href={`tel:${viewTarget.riderPhone}`}>{viewTarget.riderPhone}</a></>}</> : 'Not assigned yet'} />

@@ -6,8 +6,9 @@ import { useCustomers } from '@/hooks/useCustomers';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { calcLineItem, generateReceiptNo } from '@/services/salesService';
-import type { DeliveryInput, PaymentMethod, SalePriceLevel } from '@/types/erp';
-import { createDelivery, EMPTY_DELIVERY, summarizeSaleItems } from '@/hooks/useDeliveries';
+import type { DeliveryInput, DeliveryRecord, PaymentMethod, SalePriceLevel } from '@/types/erp';
+import { createDelivery, EMPTY_DELIVERY, hasRider, markDeliveryWhatsappSent, riderLabel, summarizeSaleItems } from '@/hooks/useDeliveries';
+import { deliveryMessage, whatsappLink } from '@/lib/deliveryLocation';
 import DeliveryFormModal from '@/pages/deliveries/components/DeliveryFormModal';
 import ReceiptModal from './ReceiptModal';
 import CustomerSelectModal from './CustomerSelectModal';
@@ -67,6 +68,9 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   const [deliverySaving, setDeliverySaving] = useState(false);
   const [deliveryError, setDeliveryError] = useState('');
   const [deliveryNote, setDeliveryNote] = useState('');
+  // The delivery just saved with the sale, so its details can be sent to the rider on WhatsApp.
+  const [savedDelivery, setSavedDelivery] = useState<DeliveryRecord | null>(null);
+  const [whatsappSent, setWhatsappSent] = useState(false);
   // For a delivery sale: who it is for (picked before the delivery form), and the sale once saved.
   const [pendingCustomer, setPendingCustomer] = useState<{ customerId: string | null; customerName: string } | null>(null);
   const [savedDeliverySale, setSavedDeliverySale] = useState<SavedSale | null>(null);
@@ -89,8 +93,12 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
 
   /** Saves the sale itself (stock, invoice, log). Throws when it cannot be saved. */
   const recordSale = async (customerId: string | null, customerName: string): Promise<SavedSale> => {
+    const belowMinimum = items.find((item) => item.byAmount && item.price < (item.minAmount ?? 0));
+    if (belowMinimum) {
+      throw new Error(`The lowest amount for ${belowMinimum.name} is ${settings.currencySymbol}${(belowMinimum.minAmount ?? 0).toFixed(2)}. Remove it and enter the amount again.`);
+    }
     const saleItems = items.map((item) =>
-      calcLineItem(item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
+      calcLineItem(item.productCode ?? item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
     );
     const isCreditSale = paymentMethod === 'Credit';
     const nextReceiptNo = isCreditSale ? null : generateReceiptNo();
@@ -146,12 +154,14 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     if (processingSale) return;
     setSaleError('');
     setDeliveryNote('');
+    setSavedDelivery(null);
+    setWhatsappSent(false);
 
     // Delivery sale: take the delivery details first. Nothing is saved until they are confirmed.
     if (canDeliver && isDelivery) {
       const customer = customerId ? customers.find((c) => c.customerId === customerId) : undefined;
       const saleItems = items.map((item) =>
-        calcLineItem(item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
+        calcLineItem(item.productCode ?? item.id, item.name, item.qty, 0, item.price, item.costPrice, item.priceLevel, item.stockUnitsPerQty)
       );
       setPendingCustomer({ customerId, customerName });
       setSavedDeliverySale(null);
@@ -162,6 +172,9 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
         customerName: customer ? customer.fullName : '',
         customerPhone: customer?.phone ?? '',
         address: customer?.address ?? '',
+        latitude: customer?.latitude ?? null,
+        longitude: customer?.longitude ?? null,
+        locationCode: customer?.locationCode ?? '',
         itemsSummary: summarizeSaleItems(saleItems),
         orderAmount: grandTotal,
       });
@@ -212,6 +225,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
         });
       }
       setDeliveryNote(saved.status === 'on_the_way' ? 'Delivery recorded and sent out.' : 'Delivery recorded. Send it out from the Deliveries page.');
+      setSavedDelivery(saved);
       setDeliveryDraft(null);
       setPendingCustomer(null);
       setSavedDeliverySale(null);
@@ -258,6 +272,35 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     setShowPaymentComplete(false);
     setShowReceipt(true);
   };
+
+  const sendDeliveryOnWhatsapp = () => {
+    const d = savedDelivery;
+    if (!d || !activeBusinessId) return;
+    setWhatsappSent(true);
+    void markDeliveryWhatsappSent(activeBusinessId, d.deliveryId)
+      .then((saved) => {
+        if (currentUser) {
+          writeLog(currentUser, {
+            category: 'deliveries', action: 'edit',
+            description: `Sent delivery ${saved.receiptNo || saved.invoiceNo} details to ${riderLabel(saved) || 'the rider'} on WhatsApp`,
+          });
+        }
+      })
+      .catch(() => { /* WhatsApp still opened; only the note that it was sent is missing. */ });
+  };
+
+  const deliveryWhatsappButton = savedDelivery && hasRider(savedDelivery) ? (
+    <a
+      href={whatsappLink(savedDelivery.riderPhone, deliveryMessage({ ...savedDelivery, businessName: activeBusiness?.businessName }))}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={sendDeliveryOnWhatsapp}
+      className="mb-4 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-sm font-bold text-white transition-all"
+    >
+      <i className={`${whatsappSent ? 'ri-check-double-line' : 'ri-whatsapp-line'} text-base leading-none`}></i>
+      {whatsappSent ? 'Opened in WhatsApp. Send again' : `Send details to ${savedDelivery.riderName || savedDelivery.deliveryService || 'the rider'} on WhatsApp`}
+    </a>
+  ) : null;
 
   const handleCloseCreditInvoice = () => {
     setIsDelivery(false);
@@ -314,6 +357,10 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <div className="flex-1 min-w-0">
                   <p className="text-slate-800 text-xs font-semibold truncate">{item.name}</p>
                   <p className="text-indigo-600 text-xs font-bold font-mono">{settings.currencySymbol}{item.price.toFixed(2)}</p>
+                  {item.byAmount ? (
+                    <p className="mt-1 text-[10px] text-slate-400">Customer's amount · not stock-counted</p>
+                  ) : (
+                  <>
                   <select
                     value={item.priceLevel}
                     onChange={(event) => onUpdatePriceLevel(item.id, event.target.value as SalePriceLevel)}
@@ -328,6 +375,8 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                       ? 'Made to order'
                       : `${item.stockUnitsPerQty} stock unit${item.stockUnitsPerQty !== 1 ? 's' : ''} per ${item.priceLevel.toLowerCase()}`}
                   </p>
+                  </>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 flex-shrink-0">
                   <button aria-label="Decrease quantity"
@@ -538,6 +587,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                   <i className="ri-e-bike-2-line"></i>{deliveryNote}
                 </p>
               )}
+              {deliveryWhatsappButton}
 
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -616,6 +666,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <i className="ri-e-bike-2-line"></i>{deliveryNote}
               </p>
             )}
+            {deliveryWhatsappButton}
             <button
               onClick={handleCloseCreditInvoice}
               className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer transition-all"
@@ -636,6 +687,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
           onSave={handleSaveDelivery}
           onClose={closeDeliveryForm}
           customers={customers}
+          showWhatsapp={false}
           closeLabel={savedDeliverySale ? 'Finish without delivery' : 'Back to cart'}
           submitLabel={savedDeliverySale ? 'Save delivery' : 'Save delivery & complete sale'}
           subtitle={savedDeliverySale

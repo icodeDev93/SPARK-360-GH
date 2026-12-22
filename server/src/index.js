@@ -5,13 +5,14 @@ import { HttpError, corsHeaders, send } from './http.js';
 import { authRoutes } from './auth.js';
 import { storageRoutes } from './storage.js';
 import { adminRoutes } from './admin.js';
+import { mapsRoutes } from './maps.js';
 import { attachRealtime, realtimeStats } from './realtime.js';
 import { verifyMailTransport } from './mail.js';
 import { startSubscriptionJobs } from './subscriptions.js';
 
 const exact = new Map();
 const prefixes = [];
-for (const [key, handler] of Object.entries({ ...authRoutes, ...storageRoutes, ...adminRoutes })) {
+for (const [key, handler] of Object.entries({ ...authRoutes, ...storageRoutes, ...adminRoutes, ...mapsRoutes })) {
   const [method, path] = key.split(' ');
   if (path.endsWith('/*')) prefixes.push({ method, prefix: path.slice(0, -1), handler });
   else exact.set(`${method} ${path}`, handler);

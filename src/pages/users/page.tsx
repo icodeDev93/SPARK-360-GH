@@ -9,7 +9,8 @@ import { writeLog, diffFields } from '@/lib/activityLog';
 import { sanitizeEmail, sanitizeText } from '@/lib/sanitize';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useBusiness } from '@/contexts/BusinessContext';
-import { reportAppError } from '@/lib/appErrors';
+import { friendlyErrorMessage, reportAppError } from '@/lib/appErrors';
+import { useCustomRoles } from '@/hooks/useCustomRoles';
 
 interface AppUser {
   id: string;
@@ -22,13 +23,15 @@ interface AppUser {
   status: 'Active' | 'Inactive';
   primaryBusinessId: string | null;
   permissionOverrides: PermissionOverrides;
+  /** Custom role held in the business being viewed. */
+  customRoleId: string | null;
 }
 
 function getInitials(name: string) {
   return name.trim().split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 }
 
-function mapRow(r: Record<string, unknown>, membershipRole?: UserRole, membershipOverrides?: PermissionOverrides): AppUser {
+function mapRow(r: Record<string, unknown>, membershipRole?: UserRole, membershipOverrides?: PermissionOverrides, customRoleId?: string | null): AppUser {
   const raw = membershipOverrides ?? r.permission_overrides as PermissionOverrides | null | undefined;
   const name = (r.name as string) ?? '';
   const role = membershipRole ?? r.role as UserRole;
@@ -44,6 +47,7 @@ function mapRow(r: Record<string, unknown>, membershipRole?: UserRole, membershi
     status:              (r.status as 'Active' | 'Inactive') ?? 'Active',
     primaryBusinessId:   (r.primary_business_id as string | null) ?? null,
     permissionOverrides: { granted: raw?.granted ?? [], revoked: raw?.revoked ?? [] },
+    customRoleId:        customRoleId ?? null,
   };
 }
 
@@ -54,6 +58,7 @@ const EMPTY_FORM = {
   status: 'Active' as 'Active' | 'Inactive',
   password: '', confirmPassword: '',
   businessId: '',
+  customRoleId: null as string | null,
   overrides: EMPTY_OVERRIDES,
 };
 
@@ -73,6 +78,8 @@ export default function UsersPage() {
   const [addingExisting, setAddingExisting] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [removeOthers, setRemoveOthers] = useState<string[] | null>(null);
+  const [removing, setRemoving] = useState<'business' | 'account' | null>(null);
   const [form, setForm]             = useState(EMPTY_FORM);
   const [errors, setErrors]         = useState<Record<string, string>>({});
   const [search, setSearch]         = useState('');
@@ -80,6 +87,11 @@ export default function UsersPage() {
   const [pendingInvites, setPendingInvites] = useState<Set<string>>(new Set());
   const [resendingId, setResendingId] = useState<string | null>(null);
   const activeBusinesses = businesses.filter((business) => business.status === 'active');
+  const mainOwnerId = businesses.find((business) => business.id === activeBusinessId)?.ownerId ?? null;
+  const isMainOwner = Boolean(currentUser && currentUser.id === mainOwnerId);
+  const { roles: customRoles } = useCustomRoles(activeBusinessId);
+  const canUseCustomRoles = currentUser?.role === 'owner';
+  const formCustomRole = customRoles.find((r) => r.id === form.customRoleId) ?? null;
 
   useEffect(() => {
     (async () => {
@@ -92,7 +104,7 @@ export default function UsersPage() {
       const business = businesses.find((item) => item.id === activeBusinessId);
       const { data: memberships, error: membershipError } = await api
         .from('business_users')
-        .select('user_id, role, permission_overrides')
+        .select('user_id, role, permission_overrides, custom_role_id')
         .eq('business_id', activeBusinessId);
       if (membershipError) {
         setFormError(membershipError.message);
@@ -112,13 +124,14 @@ export default function UsersPage() {
       const { data, error } = await api.from('profiles').select('*').in('id', profileIds).order('name');
       if (error) reportAppError('User profiles could not be loaded', error);
       if (!error && data) {
-        const membershipByUser = new Map<string, { role?: string; permission_overrides?: unknown }>(
-          (memberships ?? []).map((membership: { user_id: string; role?: string; permission_overrides?: unknown }) => [membership.user_id, membership]),
+        const membershipByUser = new Map<string, { role?: string; permission_overrides?: unknown; custom_role_id?: string | null }>(
+          (memberships ?? []).map((membership: { user_id: string; role?: string; permission_overrides?: unknown; custom_role_id?: string | null }) => [membership.user_id, membership]),
         );
         setUsers(data.map((profile) => mapRow(
           profile,
           profile.id === business?.ownerId ? 'owner' : membershipByUser.get(profile.id)?.role as UserRole | undefined,
           membershipByUser.get(profile.id)?.permission_overrides as PermissionOverrides | undefined,
+          membershipByUser.get(profile.id)?.custom_role_id ?? null,
         )));
         // Staff who were invited by email but haven't set their password yet.
         const { data: pending } = await api.rpc('pending_invite_user_ids', { user_ids: profileIds });
@@ -150,6 +163,7 @@ export default function UsersPage() {
     setEditTarget(u);
     setForm({
       name: u.name, email: u.email, role: u.role, status: u.status,
+      customRoleId: u.customRoleId,
       password: '', confirmPassword: '',
       businessId: u.role === 'owner' ? '' : activeBusinessId ?? u.primaryBusinessId ?? '',
       overrides: { granted: [...u.permissionOverrides.granted], revoked: [...u.permissionOverrides.revoked] },
@@ -159,10 +173,13 @@ export default function UsersPage() {
   const closeForm = () => { setShowForm(false); setEditTarget(null); setAddingExisting(false); setSaving(false); };
 
   // When role changes in form, clear overrides so they start fresh for the new role
-  function handleRoleChange(newRole: UserRole) {
+  function handleRoleChange(value: string) {
+    const custom = value.startsWith('custom:') ? customRoles.find((r) => r.id === value.slice(7)) : undefined;
+    const newRole: UserRole = custom ? custom.baseRole : value as UserRole;
     setForm((p) => ({
       ...p,
       role: newRole,
+      customRoleId: custom?.id ?? null,
       businessId: newRole !== 'owner'
         ? (activeBusinesses.some((business) => business.id === p.businessId)
             ? p.businessId
@@ -178,7 +195,7 @@ export default function UsersPage() {
   function togglePermission(key: string) {
     const rolePerms = form.role === 'owner'
       ? (ALL_PERMISSIONS.map((p) => p.key) as string[])
-      : (rolePermissions[form.role as 'manager' | 'cashier'] ?? []);
+      : formCustomRole?.permissions ?? (rolePermissions[form.role as 'manager' | 'cashier'] ?? []);
     const roleHas = rolePerms.includes(key);
 
     setForm((prev) => {
@@ -199,7 +216,7 @@ export default function UsersPage() {
 
   function getPermState(key: string): 'role' | 'custom' | 'revoked' | 'none' {
     if (form.role === 'owner') return 'role';
-    const rolePerms = rolePermissions[form.role as 'manager' | 'cashier'] ?? [];
+    const rolePerms = formCustomRole?.permissions ?? rolePermissions[form.role as 'manager' | 'cashier'] ?? [];
     const { granted, revoked } = form.overrides;
     if (revoked.includes(key)) return 'revoked';
     if (granted.includes(key)) return 'custom';
@@ -240,6 +257,7 @@ export default function UsersPage() {
             businessId: form.businessId,
             role: form.role,
             permissionOverrides: form.overrides,
+            customRoleId: form.role === 'owner' ? null : form.customRoleId,
           },
         });
         let functionMessage = (data as { error?: string } | null)?.error;
@@ -253,7 +271,7 @@ export default function UsersPage() {
         }
         const result = data as { profile?: Record<string, unknown>; role?: UserRole; permissionOverrides?: PermissionOverrides } | null;
         if (!result?.profile) { setFormError('The existing user was added, but no profile was returned.'); return; }
-        const addedUser = mapRow(result.profile, result.role ?? form.role, result.permissionOverrides ?? form.overrides);
+        const addedUser = mapRow(result.profile, result.role ?? form.role, result.permissionOverrides ?? form.overrides, form.customRoleId);
         if (form.businessId === activeBusinessId) {
           setUsers((prev) => [...prev.filter((user) => user.id !== addedUser.id), addedUser].sort((a, b) => a.name.localeCompare(b.name)));
         }
@@ -277,6 +295,8 @@ export default function UsersPage() {
             status: form.status,
             permissionOverrides: overridesToSave,
             businessId: form.role === 'owner' ? null : form.businessId,
+            customRoleId: form.role === 'owner' ? null : form.customRoleId,
+            fromBusinessId: activeBusinessId,
             ...(form.password ? { password: form.password } : {}),
           },
         });
@@ -286,15 +306,11 @@ export default function UsersPage() {
             const responseBody = await error.context.clone().json().catch(() => null) as { error?: string } | null;
             functionMessage = responseBody?.error;
           }
-          setFormError(functionMessage
-            ?? (error?.message === 'Failed to send a request to the Edge Function'
-              ? 'Unable to reach the secure user update service. Check the browser connection and allowed origin, then try again.'
-              : error?.message)
-            ?? 'User update failed.');
+          setFormError(functionMessage ?? friendlyErrorMessage(error, 'The changes could not be saved. Please try again.'));
           return;
         }
         updatedProfile = (data as { profile?: Record<string, unknown> } | null)?.profile;
-        if (!updatedProfile) { setFormError('User update returned no profile.'); return; }
+        if (!updatedProfile) { setFormError('The changes could not be confirmed. Refresh the page to check them.'); return; }
 
         if (currentUser) {
           const changes = diffFields(
@@ -313,14 +329,20 @@ export default function UsersPage() {
           });
         }
 
-        setUsers((prev) => prev.map((u) =>
-          u.id === editTarget.id
-            ? { ...mapRow(updatedProfile, form.role), email: cleanEmail, initials }
-            : u
-        ));
+        const movedAway = form.role !== 'owner' && form.businessId !== activeBusinessId;
+        const roleChanged = editTarget.role !== form.role || (editTarget.customRoleId ?? null) !== (form.role === 'owner' ? null : form.customRoleId);
+        setUsers((prev) => movedAway
+          ? prev.filter((u) => u.id !== editTarget.id)
+          : prev.map((u) =>
+            u.id === editTarget.id
+              ? { ...mapRow(updatedProfile, form.role, overridesToSave, form.role === 'owner' ? null : form.customRoleId), email: cleanEmail, initials }
+              : u
+          ));
         showFeedback({
           title: 'User Updated',
-          message: `${cleanName} has been updated successfully.`,
+          message: roleChanged
+            ? `${cleanName} is now ${form.role === 'owner' ? 'an Owner' : formCustomRole ? formCustomRole.name : `a ${ROLE_LABELS[form.role].label}`}.`
+            : `${cleanName} has been updated successfully.`,
           buttonLabel: 'Continue',
         });
       } else {
@@ -336,6 +358,7 @@ export default function UsersPage() {
             status: form.status,
             permissionOverrides: overridesToSave,
             businessId: form.role === 'owner' ? null : form.businessId,
+            customRoleId: form.role === 'owner' ? null : form.customRoleId,
           },
         });
 
@@ -355,7 +378,7 @@ export default function UsersPage() {
           return;
         }
 
-        const newUser = mapRow(profile, form.role);
+        const newUser = mapRow(profile, form.role, overridesToSave, form.role === 'owner' ? null : form.customRoleId);
         setUsers((prev) => [...prev, newUser].sort((a, b) => a.name.localeCompare(b.name)));
         setPendingInvites((prev) => new Set(prev).add(newUser.id));
 
@@ -375,6 +398,8 @@ export default function UsersPage() {
       }
 
       closeForm();
+    } catch (error) {
+      setFormError(friendlyErrorMessage(error, 'The changes could not be saved. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -402,63 +427,60 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    const target = users.find((u) => u.id === id);
+  // Open the remove dialog and find which other businesses the user works in.
+  const openRemove = async (target: AppUser) => {
+    setDeleteTarget(target.id);
+    setRemoveOthers(null);
+    const { data, error } = await api.from('business_users').select('business_id').eq('user_id', target.id);
+    if (error) {
+      setDeleteTarget(null);
+      showFeedback({ title: 'Unable to Remove User', message: friendlyErrorMessage(error, 'This user could not be loaded. Please try again.'), kind: 'warning' });
+      return;
+    }
+    setRemoveOthers((data ?? []).map((m) => m.business_id as string).filter((id) => id !== activeBusinessId));
+  };
+
+  const handleRemove = async (scope: 'business' | 'account') => {
+    const target = users.find((u) => u.id === deleteTarget);
     if (!target || target.role === 'owner' || !activeBusinessId) {
       setDeleteTarget(null);
       return;
     }
-    const { data: memberships, error: membershipError } = await api
-      .from('business_users')
-      .select('business_id')
-      .eq('user_id', id);
-    if (membershipError) {
-      showFeedback({ title: 'Unable to Remove User', message: membershipError.message, kind: 'warning' });
-      setDeleteTarget(null);
-      return;
-    }
-    const remaining = (memberships ?? []).filter((membership) => membership.business_id !== activeBusinessId);
-    if (!remaining.length) {
-      showFeedback({
-        title: 'Business Assignment Required',
-        message: 'This is the user’s only business. Assign the user to another business before removing access here.',
-        kind: 'warning',
-      });
-      setDeleteTarget(null);
-      return;
-    }
-    if (target.primaryBusinessId === activeBusinessId) {
-      const { error: profileError } = await api
-        .from('profiles')
-        .update({ primary_business_id: remaining[0].business_id })
-        .eq('id', id);
-      if (profileError) {
-        showFeedback({ title: 'Unable to Remove User', message: profileError.message, kind: 'warning' });
-        setDeleteTarget(null);
+    setRemoving(scope);
+    try {
+      const { error } = await api.functions.invoke('remove-user', { body: { userId: target.id, businessId: activeBusinessId, scope } });
+      if (error) {
+        let message: string | undefined;
+        if ('context' in error && error.context instanceof Response) {
+          const body = await error.context.clone().json().catch(() => null) as { error?: string } | null;
+          message = body?.error;
+        }
+        showFeedback({ title: 'Unable to Remove User', message: message ?? friendlyErrorMessage(error, 'The user could not be removed. Please try again.'), kind: 'warning' });
         return;
       }
-    }
-    const { error } = await api
-      .from('business_users')
-      .delete()
-      .eq('business_id', activeBusinessId)
-      .eq('user_id', id);
-    if (!error) {
-      setUsers((prev) => prev.filter((u) => u.id !== id));
-      if (currentUser && target) {
+      const businessName = businesses.find((b) => b.id === activeBusinessId)?.businessName ?? 'this business';
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setPendingInvites((prev) => { const next = new Set(prev); next.delete(target.id); return next; });
+      if (currentUser) {
         writeLog(currentUser, {
           category: 'users', action: 'delete',
-        description: `Removed ${target.name} (${ROLE_LABELS[target.role].label}) from the selected business`,
+          description: scope === 'account'
+            ? `Removed ${target.name} (${ROLE_LABELS[target.role].label}) and deleted their login`
+            : `Removed ${target.name} (${ROLE_LABELS[target.role].label}) from ${businessName}`,
         });
       }
       showFeedback({
         title: 'User Removed',
-        message: `${target.name} no longer has access to this business.`,
+        message: scope === 'account'
+          ? `${target.name} has been removed and their login deleted. ${target.email} can now be added again.`
+          : `${target.name} no longer has access to ${businessName}.`,
         buttonLabel: 'Continue',
         kind: 'deleted',
       });
+      setDeleteTarget(null);
+    } finally {
+      setRemoving(null);
     }
-    setDeleteTarget(null);
   };
 
   const filtered = users.filter((u) => {
@@ -574,6 +596,7 @@ export default function UsersPage() {
               ) : (
                 filtered.map((u, i) => {
                   const role = ROLE_LABELS[u.role];
+                  const customRole = u.role !== 'owner' ? customRoles.find((r) => r.id === u.customRoleId) : undefined;
                   const customised = u.role !== 'owner' && hasCustomOverrides(u.permissionOverrides);
                   return (
                     <tr key={u.id} className={`border-b border-slate-50 hover:bg-slate-50 transition-all ${i % 2 === 1 ? 'bg-slate-50/30' : ''}`}>
@@ -591,7 +614,7 @@ export default function UsersPage() {
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${role.bg} ${role.color}`}>
-                            {role.label}
+                            {customRole ? customRole.name : role.label}
                           </span>
                           {customised && (
                             <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-600">
@@ -619,10 +642,12 @@ export default function UsersPage() {
                       <td className="px-5 py-3.5">
                         <RowActions
                           label={`Actions for ${u.name}`}
-                          actions={u.role === 'owner' ? [] : [
+                          actions={u.role === 'owner' ? (isMainOwner && u.id !== mainOwnerId && u.id !== currentUser?.id
+                            ? [{ label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(u) }]
+                            : []) : [
                             pendingInvites.has(u.id) && { label: resendingId === u.id ? 'Sending invite…' : 'Resend invite email', icon: 'ri-mail-send-line', disabled: resendingId === u.id, onClick: () => { void handleResendInvite(u); } },
                             { label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(u) },
-                            { label: 'Remove user', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(u.id) },
+                            { label: 'Remove user', icon: 'ri-delete-bin-line', danger: true, onClick: () => { void openRemove(u); } },
                           ]}
                         />
                       </td>
@@ -689,13 +714,22 @@ export default function UsersPage() {
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">Role</label>
                   <select
-                    value={form.role}
-                    onChange={(e) => handleRoleChange(e.target.value as UserRole)}
+                    value={form.customRoleId && formCustomRole ? `custom:${form.customRoleId}` : form.role}
+                    onChange={(e) => handleRoleChange(e.target.value)}
                     className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 bg-white cursor-pointer"
                   >
-                    {!addingExisting && <option value="owner">Owner</option>}
+                    {!addingExisting && (!editTarget || isMainOwner) && <option value="owner">Owner</option>}
                     <option value="manager">Manager</option>
                     <option value="cashier">Attendant</option>
+                    {canUseCustomRoles && customRoles.length > 0 && (!form.businessId || form.businessId === activeBusinessId) && (
+                      <optgroup label="Your roles">
+                        {customRoles.map((r) => (
+                            <option key={r.id} value={`custom:${r.id}`}>
+                              {r.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
                 {!addingExisting && <div>
@@ -711,6 +745,13 @@ export default function UsersPage() {
                 </div>}
               </div>
 
+              {editTarget && form.role === 'owner' && editTarget.role !== 'owner' && (
+                <p className="flex items-start gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2.5 text-indigo-800 text-xs">
+                  <i className="ri-information-line text-sm flex-shrink-0"></i>
+                  As an Owner, {form.name.trim() || 'this person'} can see and change everything in all your businesses, including staff and settings. You can change them back to Manager or Attendant at any time.
+                </p>
+              )}
+
               {form.role !== 'owner' && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -718,7 +759,7 @@ export default function UsersPage() {
                   </label>
                   <select
                     value={form.businessId}
-                    onChange={(e) => setForm((p) => ({ ...p, businessId: e.target.value }))}
+                    onChange={(e) => setForm((p) => ({ ...p, businessId: e.target.value, customRoleId: e.target.value === activeBusinessId ? p.customRoleId : null }))}
                     className={`w-full border rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 bg-white cursor-pointer ${errors.businessId ? 'border-red-400' : 'border-slate-200'}`}
                   >
                     <option value="">Select business</option>
@@ -864,22 +905,59 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Delete Confirm */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm mx-4">
-            <div className="w-12 h-12 flex items-center justify-center bg-red-100 rounded-xl mb-4">
-              <i className="ri-delete-bin-line text-red-600 text-xl"></i>
-            </div>
-            <h3 className="text-slate-800 font-bold text-base mb-2">Remove User?</h3>
-            <p className="text-slate-500 text-sm mb-6 leading-relaxed">This will remove the user's access to the currently selected business.</p>
-            <div className="flex gap-3">
-              <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer whitespace-nowrap">Cancel</button>
-              <button onClick={() => handleDelete(deleteTarget)} className="flex-1 py-2.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-sm font-bold cursor-pointer whitespace-nowrap">Remove</button>
+      {/* Remove user */}
+      {deleteTarget && (() => {
+        const target = users.find((u) => u.id === deleteTarget);
+        if (!target) return null;
+        const businessName = businesses.find((b) => b.id === activeBusinessId)?.businessName ?? 'this business';
+        const pending = pendingInvites.has(target.id);
+        const otherNames = (removeOthers ?? []).map((id) => businesses.find((b) => b.id === id)?.businessName ?? 'another business');
+        const close = () => { if (!removing) setDeleteTarget(null); };
+        const spin = (scope: 'business' | 'account') => removing === scope ? <i className="ri-loader-4-line animate-spin mr-1.5" aria-hidden="true"></i> : null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+            <div role="dialog" aria-modal="true" aria-label={`Remove ${target.name}`} className="bg-white rounded-2xl p-6 w-full max-w-md mx-4">
+              <div className="w-12 h-12 flex items-center justify-center bg-red-100 rounded-xl mb-4">
+                <i className="ri-user-unfollow-line text-red-600 text-xl"></i>
+              </div>
+              <h3 className="text-slate-800 font-bold text-base mb-2">Remove {target.name}?</h3>
+              {removeOthers === null ? (
+                <p className="text-slate-500 text-sm mb-6 flex items-center gap-2"><i className="ri-loader-4-line animate-spin" aria-hidden="true"></i>Checking their businesses…</p>
+              ) : removeOthers.length === 0 ? (
+                <div className="text-slate-500 text-sm mb-6 leading-relaxed space-y-2">
+                  <p>
+                    {target.name} only works at <strong className="text-slate-700">{businessName}</strong>, so their login will be deleted
+                    {pending ? ' and the invite link will stop working' : ''}. <strong className="text-slate-700">{target.email}</strong> can then be added again, here or elsewhere.
+                  </p>
+                  <p>Sales, receipts and activity they recorded stay, with their name on them. This can't be undone.</p>
+                </div>
+              ) : (
+                <div className="text-slate-500 text-sm mb-6 leading-relaxed space-y-2">
+                  <p>{target.name} also works at <strong className="text-slate-700">{otherNames.join(', ')}</strong>.</p>
+                  <p>Remove them from <strong className="text-slate-700">{businessName}</strong> only, or remove them everywhere and delete their login. Sales and activity they recorded stay either way.</p>
+                </div>
+              )}
+              <div className="flex flex-col gap-2">
+                {removeOthers !== null && removeOthers.length > 0 && (
+                  <button onClick={() => { void handleRemove('business'); }} disabled={!!removing} className="w-full py-2.5 rounded-lg bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-bold cursor-pointer">
+                    {spin('business')}Remove from {businessName} only
+                  </button>
+                )}
+                {removeOthers !== null && (
+                  <button
+                    onClick={() => { void handleRemove('account'); }}
+                    disabled={!!removing}
+                    className={`w-full py-2.5 rounded-lg text-sm font-bold cursor-pointer disabled:opacity-60 ${removeOthers.length > 0 ? 'border border-red-200 text-red-600 hover:bg-red-50' : 'bg-red-500 hover:bg-red-600 text-white'}`}
+                  >
+                    {spin('account')}{removeOthers.length > 0 ? 'Remove everywhere and delete login' : 'Remove and delete login'}
+                  </button>
+                )}
+                <button onClick={close} disabled={!!removing} className="w-full py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-60 cursor-pointer">Cancel</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </AppLayout>
   );
 }
