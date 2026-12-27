@@ -20,6 +20,8 @@ export interface CartItem {
   minAmount?: number;
   /** The item's code when it differs from the cart line id (by-amount lines are one per amount). */
   productCode?: string;
+  /** Restaurants: this item goes to the kitchen screen when sold. */
+  sendToKitchen?: boolean;
 }
 
 /** Highest amount the till accepts for one by-amount line. */
@@ -60,6 +62,7 @@ export function buildAmountCartItem(item: InventoryItem, amount: number): CartIt
     madeToOrder: true,
     byAmount: true,
     minAmount: item.minAmount ?? 0,
+    ...(item.sendToKitchen ? { sendToKitchen: true } : {}),
     image: item.image,
     priceLevel: 'Single',
     stockUnitsPerQty: 1,
@@ -130,6 +133,7 @@ export function buildCartItem(item: InventoryItem, level: SalePriceLevel = 'Sing
     qty: 1,
     stock: item.trackStock === false ? MADE_TO_ORDER_MAX_QTY : item.currentStock,
     madeToOrder: item.trackStock === false,
+    ...(item.sendToKitchen ? { sendToKitchen: true } : {}),
     image: item.image,
     priceLevel: level,
     stockUnitsPerQty: selected.stockUnitsPerQty,

@@ -38,6 +38,11 @@ interface DeliveryFormModalProps {
   submitLabel?: string;
   /** Offer the "Send to the rider on WhatsApp" link (the till offers it after the sale instead). */
   showWhatsapp?: boolean;
+  /**
+   * Restaurants: the kitchen hasn't marked the order ready yet, so no rider can be chosen and it can't
+   * be sent out (the database refuses it too). The rest of the details can still be filled in.
+   */
+  waitingForKitchen?: boolean;
 }
 
 const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-indigo-400 bg-white';
@@ -55,7 +60,7 @@ function customerLocation(customer: Customer | undefined, current: Pick<Delivery
 }
 
 export default function DeliveryFormModal({
-  mode, initial, currencySymbol, saving, error, onSave, onClose, customers, sales, closeLabel, subtitle, submitLabel, showWhatsapp = true,
+  mode, initial, currencySymbol, saving, error, onSave, onClose, customers, sales, closeLabel, subtitle, submitLabel, showWhatsapp = true, waitingForKitchen = false,
 }: DeliveryFormModalProps) {
   const { activeBusiness } = useBusiness();
   const { riders, activeRiders, addRider } = useDeliveryRiders();
@@ -141,7 +146,7 @@ export default function DeliveryFormModal({
     event.preventDefault();
     if (saving || addingRider) return;
     let next: DeliveryInput = { ...form };
-    if (mode === 'new' && leftNow) next.status = 'on_the_way';
+    if (mode === 'new' && leftNow && !waitingForKitchen) next.status = 'on_the_way';
     if (!next.customerName.trim()) { setLocalError('Enter the customer\'s name.'); return; }
     if (!next.address.trim()) { setLocalError('Enter where the order is going.'); return; }
     if (next.status !== 'pending' && next.status !== 'cancelled' && !hasRider(next)) {
@@ -169,7 +174,7 @@ export default function DeliveryFormModal({
 
   const title = mode === 'edit' ? 'Edit delivery' : mode === 'send' ? 'Send out for delivery' : 'Record a delivery';
   const shownError = localError || error;
-  const canWhatsapp = showWhatsapp && form.customerName.trim() !== '' && form.address.trim() !== '' && hasRider(form);
+  const canWhatsapp = showWhatsapp && !waitingForKitchen && form.customerName.trim() !== '' && form.address.trim() !== '' && hasRider(form);
   const riderHasNumber = whatsappNumber(form.riderPhone) !== '';
   const whatsappHref = canWhatsapp
     ? whatsappLink(form.riderPhone, deliveryMessage({ ...form, businessName: activeBusiness?.businessName }))
@@ -268,6 +273,28 @@ export default function DeliveryFormModal({
             </>
           )}
 
+          {waitingForKitchen ? (
+          <section className="space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Who is delivering</p>
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+              <i className="ri-restaurant-line text-base mt-0.5"></i>
+              <span>
+                <span className="font-semibold">Waiting for the kitchen.</span> Choose the rider once the kitchen marks this order ready.
+                The till will show an alert for it.
+              </span>
+            </div>
+            {mode === 'edit' && (
+              <div>
+                <label className={labelCls}>Status</label>
+                <select value={form.status} onChange={(e) => set('status', e.target.value as DeliveryStatus)} className={inputCls}>
+                  {(['pending', 'cancelled'] as DeliveryStatus[]).concat(form.status !== 'pending' && form.status !== 'cancelled' ? [form.status] : []).map((s) => (
+                    <option key={s} value={s}>{DELIVERY_STATUS_META[s].label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </section>
+          ) : (
           <section className="space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
               Who is delivering {mode === 'new' && <span className="normal-case font-medium text-slate-400">(you can add this later)</span>}
@@ -386,6 +413,7 @@ export default function DeliveryFormModal({
               </div>
             )}
           </section>
+          )}
 
           <div>
             <label className={labelCls}>Notes</label>

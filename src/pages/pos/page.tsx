@@ -7,11 +7,14 @@ import CartPanel from './components/CartPanel';
 import { applyPriceLevel, maxQtyForCartItem, type CartItem } from './pricing';
 import type { SalePriceLevel } from '@/types/erp';
 import { useSidebar } from '@/contexts/SidebarContext';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function POSPage() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [showCart, setShowCart] = useState(false);
   const { isCollapsed } = useSidebar();
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
 
   const handleAddToCart = (item: CartItem) => {
     setCartItems((prev) => {
@@ -71,7 +74,7 @@ export default function POSPage() {
         className="lg:hidden fixed bottom-5 right-5 z-40 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full px-5 py-3 shadow-lg flex items-center gap-2 text-sm font-semibold transition-colors"
       >
         <i className={showCart ? 'ri-grid-line text-base' : 'ri-shopping-cart-2-line text-base'}></i>
-        {showCart ? 'Products' : `Cart${cartCount > 0 ? ` (${cartCount})` : ''}`}
+        {showCart ? (isRestaurant ? 'Menu' : 'Products') : `${isRestaurant ? 'Order' : 'Cart'}${cartCount > 0 ? ` (${cartCount})` : ''}`}
       </button>
     </div>
   );

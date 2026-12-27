@@ -2,6 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useSidebar } from '@/contexts/SidebarContext';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { pageLabel } from '@/lib/restaurantLabels';
 
 interface NavItem {
   path: string;
@@ -24,6 +25,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Sell',
     items: [
       { path: '/pos', label: 'Sales (POS)', icon: 'ri-shopping-cart-2-line', badge: 'Live', permission: 'pos' },
+      { path: '/kitchen', label: 'Kitchen', icon: 'ri-restaurant-line', permission: 'kitchen' },
       { path: '/deliveries', label: 'Deliveries', icon: 'ri-e-bike-2-line', permission: 'deliveries' },
       { path: '/sales-history', label: 'Sales History', icon: 'ri-receipt-line', permission: 'sales-history' },
       { path: '/customers', label: 'Customers', icon: 'ri-group-line', permission: 'customers' },
@@ -62,9 +64,14 @@ export default function Sidebar() {
         .filter((item) => !item.permission || hasPermission(item.permission))
         // Deliveries only show once the business has switched them on in Settings.
         .filter((item) => item.path !== '/deliveries' || activeBusiness?.offersDelivery === true)
-        .map((item) => (isRestaurant && item.path === '/inventory'
-          ? { ...item, label: 'Menu & Stock', icon: 'ri-restaurant-2-line' }
-          : item)),
+        // The kitchen screen is for restaurants only.
+        .filter((item) => item.path !== '/kitchen' || isRestaurant)
+        // Restaurants use their own names for some pages (e.g. Orders, Menu & Stock).
+        .map((item) => ({
+          ...item,
+          label: pageLabel(item.path, item.label, isRestaurant),
+          ...(isRestaurant && item.path === '/inventory' ? { icon: 'ri-restaurant-2-line' } : {}),
+        })),
     }))
     .filter((group) => group.items.length > 0);
   const systemItems: NavItem[] = [

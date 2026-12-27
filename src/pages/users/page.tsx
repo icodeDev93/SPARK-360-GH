@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import type { UserRole, PermissionOverrides } from '@/hooks/useAuth';
 import { ROLE_LABELS, ALL_PERMISSIONS, NEVER_FOR_CASHIER, useAuth } from '@/hooks/useAuth';
+import { permissionLabel } from '@/lib/restaurantLabels';
 import { api } from '@/lib/api';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { writeLog, diffFields } from '@/lib/activityLog';
@@ -68,7 +69,7 @@ function hasCustomOverrides(o: PermissionOverrides) {
 
 export default function UsersPage() {
   const { rolePermissions, currentUser } = useAuth();
-  const { businesses, activeBusinessId } = useBusiness();
+  const { businesses, activeBusinessId, activeBusiness } = useBusiness();
   const { showFeedback } = useFeedbackModal();
   const [users, setUsers]           = useState<AppUser[]>([]);
   const [loading, setLoading]       = useState(true);
@@ -794,6 +795,8 @@ export default function UsersPage() {
                       {ALL_PERMISSIONS
                         // Payroll is never available to attendants.
                         .filter((perm) => form.role !== 'cashier' || !NEVER_FOR_CASHIER.includes(perm.key))
+                        // The kitchen screen only exists for restaurants.
+                        .filter((perm) => perm.key !== 'kitchen' || activeBusiness?.businessType === 'restaurant')
                         .map((perm) => {
                         const state = getPermState(perm.key);
                         const checked = state === 'role' || state === 'custom';
@@ -823,7 +826,7 @@ export default function UsersPage() {
                               state === 'revoked' ? 'text-red-500' :
                               'text-slate-500'
                             }`}>
-                              {perm.label}
+                              {permissionLabel(perm.key, perm.label, activeBusiness?.businessType === 'restaurant')}
                             </span>
                             {state === 'custom'  && <span className="text-xs font-bold text-emerald-500">+</span>}
                             {state === 'revoked' && <span className="text-xs font-bold text-red-400">Off</span>}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth, ALL_PERMISSIONS, NEVER_FOR_CASHIER, type DynamicPermissions } from '@/hooks/useAuth';
+import { permissionLabel } from '@/lib/restaurantLabels';
 import { api } from '@/lib/api';
 import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
@@ -29,7 +30,7 @@ const ROLE_META: Record<ConfigRole, { label: string; color: string; bg: string; 
 };
 
 /** Counter work only: such a role works like an attendant (one shop, can't delete records). Mirrors custom_role_level() in the database. */
-const COUNTER_ONLY = ['pos', 'deliveries', 'sales-history', 'customers', 'credit', 'dashboard'];
+const COUNTER_ONLY = ['pos', 'deliveries', 'sales-history', 'customers', 'credit', 'dashboard', 'kitchen'];
 const levelFor = (perms: string[]): ConfigRole => perms.every((p) => COUNTER_ONLY.includes(p)) ? 'cashier' : 'manager';
 const LEVEL_NOTE: Record<ConfigRole, string> = {
   cashier: 'Counter role: people with it work in one shop only and can’t delete records.',
@@ -41,9 +42,11 @@ const permLabel = (key: string) => ALL_PERMISSIONS.find((p) => p.key === key)?.l
 function PermissionGrid({ level, perms, onToggle, readOnly, compact }: {
   level: ConfigRole; perms: string[]; onToggle: (key: string) => void; readOnly?: boolean; compact?: boolean;
 }) {
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   return (
     <div className={`grid grid-cols-1 sm:grid-cols-2 ${compact ? 'gap-2' : 'gap-3 mb-6'}`}>
-      {ALL_PERMISSIONS.map((perm) => {
+      {ALL_PERMISSIONS.filter((perm) => perm.key !== 'kitchen' || isRestaurant).map((perm) => {
         if (level === 'cashier' && NEVER_FOR_CASHIER.includes(perm.key)) {
           return (
             <div key={perm.key} className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-100 bg-slate-50 select-none" title="Not available for attendants">
@@ -55,7 +58,7 @@ function PermissionGrid({ level, perms, onToggle, readOnly, compact }: {
                   <i className={`${perm.icon} text-sm`}></i>
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-400">{perm.label}</span>
+                  <span className="block text-sm font-semibold text-slate-400">{permissionLabel(perm.key, perm.label, isRestaurant)}</span>
                   <span className="block text-[11px] text-slate-400">Not available for attendants</span>
                 </span>
               </div>
@@ -84,7 +87,7 @@ function PermissionGrid({ level, perms, onToggle, readOnly, compact }: {
             }`}>
               <i className={`${perm.icon} text-sm`}></i>
             </span>
-            <span className={`text-sm font-semibold ${checked ? 'text-indigo-800' : 'text-slate-600'}`}>{perm.label}</span>
+            <span className={`text-sm font-semibold ${checked ? 'text-indigo-800' : 'text-slate-600'}`}>{permissionLabel(perm.key, perm.label, isRestaurant)}</span>
           </button>
         );
       })}

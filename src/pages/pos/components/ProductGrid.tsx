@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useInventory } from '@/hooks/useInventory';
 import { useSettings } from '@/hooks/useSettings';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { formatPackStock } from '@/services/inventoryService';
 import type { InventoryItem } from '@/types/erp';
 import { buildAmountCartItem, buildCartItem, defaultPriceLevelForItem, priceForLevel, type CartItem } from '../pricing';
@@ -11,6 +12,9 @@ interface ProductGridProps {
 }
 
 export default function ProductGrid({ onAddToCart }: ProductGridProps) {
+  const { activeBusiness } = useBusiness();
+  // Restaurants take orders rather than fill a cart.
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const [search, setSearch] = useState('');
   const { items, loading } = useInventory();
   const { settings } = useSettings();
@@ -33,7 +37,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products or code..."
+            placeholder={isRestaurant ? 'Search the menu or code...' : 'Search products or code...'}
             className="bg-transparent text-sm text-slate-700 placeholder-slate-400 outline-none flex-1"
           />
           {search && (
@@ -58,7 +62,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
             <span className="w-12 h-12 flex items-center justify-center text-4xl mb-2">
               <i className="ri-search-line"></i>
             </span>
-            <p className="text-sm">No products found</p>
+            <p className="text-sm">{isRestaurant ? 'Nothing on the menu matches' : 'No products found'}</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
@@ -128,7 +132,7 @@ export default function ProductGrid({ onAddToCart }: ProductGridProps) {
                     <span className="w-3 h-3 flex items-center justify-center">
                       <i className={`${byAmount ? 'ri-coins-line' : 'ri-add-line'} text-sm`}></i>
                     </span>
-                    {byAmount ? 'Enter amount' : 'Add to Cart'}
+                    {byAmount ? 'Enter amount' : isRestaurant ? 'Add to Order' : 'Add to Cart'}
                   </button>
                 </div>
               </div>

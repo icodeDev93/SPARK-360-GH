@@ -29,6 +29,8 @@ interface ReceiptModalProps {
   /** Opened from Sales History for an earlier sale (not the sale just made). */
   reprint?: boolean;
   newSaleLabel?: string;
+  /** Restaurants: the kitchen order number, called out when the food is ready. */
+  orderNo?: number | null;
 }
 
 const paymentLabels: Record<string, string> = {
@@ -57,11 +59,14 @@ export default function ReceiptModal({
   customerName,
   onClose,
   onNewSale,
-  newSaleLabel = 'New Sale',
+  newSaleLabel,
   reprint = false,
+  orderNo = null,
 }: ReceiptModalProps) {
   const { settings } = useSettings();
   const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  const startAgainLabel = newSaleLabel ?? (isRestaurant ? 'New Order' : 'New Sale');
   const receiptRef = useRef<HTMLDivElement>(null);
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -152,6 +157,10 @@ export default function ReceiptModal({
     ${storePhone ? `<div style="font-size:10px;color:${headerSub};">${escapePrintHtml(storePhone)}</div>` : ''}
   </div>
 
+  ${orderNo ? `<div style="padding:8px 14px;border-top:1px dashed #e2e5eb;text-align:center;">
+    <div style="font-size:10px;color:#646f85;letter-spacing:2px;">ORDER</div>
+    <div style="font-size:26px;font-weight:900;color:#1e293b;line-height:1.1;">#${orderNo}</div>
+  </div>` : ''}
   <!-- Meta -->
   <div style="padding:10px 14px;border-top:1px dashed #e2e5eb;">
     <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
@@ -224,7 +233,7 @@ export default function ReceiptModal({
               <i className="ri-checkbox-circle-fill text-emerald-600 text-xl"></i>
             </div>
             <div>
-              <h2 className="text-slate-800 font-bold text-base">Sale Complete!</h2>
+              <h2 className="text-slate-800 font-bold text-base">{isRestaurant && !reprint ? 'Order Placed!' : 'Sale Complete!'}</h2>
               <p className="text-slate-400 text-xs">Receipt #{receiptNo}</p>
             </div>
           </div>
@@ -271,6 +280,12 @@ export default function ReceiptModal({
               )}
             </div>
 
+            {orderNo ? (
+              <div className="px-5 py-2 border-t border-dashed border-slate-200 bg-white text-center">
+                <p className="text-[10px] tracking-widest text-slate-400">ORDER</p>
+                <p className="text-2xl font-black text-slate-800 leading-tight">#{orderNo}</p>
+              </div>
+            ) : null}
             {/* Receipt Meta */}
             <div className="px-5 py-3 border-t border-dashed border-slate-200 bg-white">
               <div className="flex justify-between text-xs text-slate-500 mb-1">
@@ -404,7 +419,7 @@ export default function ReceiptModal({
             <span className="w-5 h-5 flex items-center justify-center">
               <i className="ri-add-line text-base"></i>
             </span>
-            {newSaleLabel}
+            {startAgainLabel}
           </button>
         </div>
       </div>

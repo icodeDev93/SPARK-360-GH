@@ -12,6 +12,7 @@ const SettingsPage = lazy(() => import('@/pages/settings/page'));
 const ExpensesPage = lazy(() => import('@/pages/expenses/page'));
 const BankDepositPage = lazy(() => import('@/pages/bank-deposit/page'));
 const DeliveriesPage = lazy(() => import('@/pages/deliveries/page'));
+const KitchenPage = lazy(() => import('@/pages/kitchen/page'));
 const PayrollPage = lazy(() => import('@/pages/payroll/page'));
 const SalesHistoryPage = lazy(() => import('@/pages/sales-history/page'));
 const SuppliersPage = lazy(() => import('@/pages/suppliers/page'));
@@ -38,6 +39,7 @@ const routes: RouteObject[] = [
   { path: '/support', element: <RouteSuspense><SupportPage /></RouteSuspense> },
   { path: '/', element: <RouteSuspense><ProtectedRoute permission="dashboard"><DashboardPage /></ProtectedRoute></RouteSuspense> },
   { path: '/pos', element: <RouteSuspense><ProtectedRoute permission="pos"><POSPage /></ProtectedRoute></RouteSuspense> },
+  { path: '/kitchen', element: <RouteSuspense><ProtectedRoute permission="kitchen"><KitchenPage /></ProtectedRoute></RouteSuspense> },
   { path: '/deliveries', element: <RouteSuspense><ProtectedRoute permission="deliveries"><DeliveriesPage /></ProtectedRoute></RouteSuspense> },
   { path: '/payroll', element: <RouteSuspense><ProtectedRoute permission="payroll"><PayrollPage /></ProtectedRoute></RouteSuspense> },
   { path: '/sales-history', element: <RouteSuspense><ProtectedRoute permission="sales-history"><SalesHistoryPage /></ProtectedRoute></RouteSuspense> },

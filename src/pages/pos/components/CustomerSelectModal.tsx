@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Customer, CustomerStatus, PaymentMethod } from '@/types/erp';
 import { sanitizeText, sanitizeMultiline } from '@/lib/sanitize';
 import { friendlyErrorMessage } from '@/lib/appErrors';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 type Step = 'select' | 'phone' | 'found' | 'not_found' | 'add_form';
 
@@ -18,8 +19,12 @@ interface Props {
 }
 
 export default function CustomerSelectModal({ customers, addCustomer, onComplete, onCancel, paymentMethod, processing = false, error = '' }: Props) {
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const isCreditSale = paymentMethod === 'Credit';
   const [step, setStep] = useState<Step>('select');
+  /** Where "New Customer" was opened from, for the back arrow. */
+  const [addFrom, setAddFrom] = useState<Step>('not_found');
   const [phone, setPhone] = useState('');
   const [foundCustomer, setFoundCustomer] = useState<Customer | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,6 +73,20 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
     }
   };
 
+  /** Opens the new-customer form, filling in whatever was typed in the search (phone or name). */
+  const startNewCustomer = (from: Step) => {
+    const typed = phone.trim();
+    const looksLikePhone = /^[+\d\s()-]{6,}$/.test(typed);
+    setForm((prev) => ({
+      ...prev,
+      phone: looksLikePhone ? typed : prev.phone,
+      fullName: !looksLikePhone && typed && from !== 'select' ? typed : prev.fullName,
+    }));
+    setFormError('');
+    setAddFrom(from);
+    setStep('add_form');
+  };
+
   const getInitials = (name: string) =>
     name.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
@@ -114,7 +133,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                   if (step === 'phone') setStep('select');
                   else if (step === 'found') setStep('phone');
                   else if (step === 'not_found') setStep('phone');
-                  else if (step === 'add_form') setStep('not_found');
+                  else if (step === 'add_form') setStep(addFrom);
                 }}
                 className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
               >
@@ -123,7 +142,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
             )}
             <div>
               <h2 className="text-slate-800 font-bold text-base">
-                {step === 'select' && 'Complete Sale'}
+                {step === 'select' && (isRestaurant ? 'Place Order' : 'Complete Sale')}
                 {step === 'phone' && 'Find Customer'}
                 {step === 'found' && 'Customer Found'}
                 {step === 'not_found' && 'Customer Not Found'}
@@ -160,9 +179,9 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
           {step === 'select' && (
             <div className="space-y-3">
               {isCreditSale ? (
-                <div className="flex items-center gap-3 p-3 bg-violet-50 border border-violet-200 rounded-xl">
-                  <i className="ri-hand-coin-line text-violet-500 text-lg flex-shrink-0"></i>
-                  <p className="text-violet-700 text-xs font-medium">Credit sales require a registered customer profile.</p>
+                <div className="flex items-center gap-3 p-3 bg-orange-50 border border-orange-200 rounded-xl">
+                  <i className="ri-hand-coin-line text-orange-600 text-lg flex-shrink-0"></i>
+                  <p className="text-orange-800 text-xs font-medium">{isRestaurant ? 'Payment on delivery needs a registered customer profile.' : 'Credit sales require a registered customer profile.'}</p>
                 </div>
               ) : (
                 <button
@@ -175,7 +194,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                   </div>
                   <div>
                     <p className="text-slate-800 font-semibold text-sm">Walk-in Customer</p>
-                    <p className="text-slate-400 text-xs mt-0.5">Complete sale without a customer profile</p>
+                    <p className="text-slate-400 text-xs mt-0.5">{isRestaurant ? 'Place the order without a customer profile' : 'Complete sale without a customer profile'}</p>
                   </div>
                   <i className="ri-arrow-right-s-line text-slate-300 group-hover:text-indigo-400 ml-auto text-xl"></i>
                 </button>
@@ -193,6 +212,20 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                   <p className="text-slate-400 text-xs mt-0.5">Search by name or phone number</p>
                 </div>
                 <i className="ri-arrow-right-s-line text-slate-300 group-hover:text-emerald-400 ml-auto text-xl"></i>
+              </button>
+
+              <button
+                onClick={() => startNewCustomer('select')}
+                className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-slate-200 hover:border-orange-400 hover:bg-orange-50 text-left transition-all cursor-pointer group"
+              >
+                <div className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-xl bg-slate-100 group-hover:bg-orange-100">
+                  <i className="ri-user-add-line text-xl text-slate-500 group-hover:text-orange-600"></i>
+                </div>
+                <div>
+                  <p className="text-slate-800 font-semibold text-sm">New Customer</p>
+                  <p className="text-slate-400 text-xs mt-0.5">Register them now with name and phone</p>
+                </div>
+                <i className="ri-arrow-right-s-line text-slate-300 group-hover:text-orange-400 ml-auto text-xl"></i>
               </button>
             </div>
           )}
@@ -253,6 +286,14 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                 <i className="ri-search-line"></i>
                 Search Customer
               </button>
+              <button
+                type="button"
+                onClick={() => startNewCustomer('phone')}
+                className="w-full py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <i className="ri-user-add-line"></i>
+                Add a new customer instead
+              </button>
             </div>
           )}
 
@@ -309,7 +350,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
               </div>
 
               <button
-                onClick={() => setStep('add_form')}
+                onClick={() => startNewCustomer('not_found')}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <i className="ri-user-add-line"></i>
@@ -448,7 +489,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                 {saving || processing ? (
                   <><i className="ri-loader-4-line animate-spin"></i> Saving…</>
                 ) : (
-                  <><i className="ri-check-double-line"></i> Save & Complete Sale</>
+                  <><i className="ri-check-double-line"></i> {isCreditSale ? (isRestaurant ? 'Save Customer & Order' : 'Save Customer & Invoice') : isRestaurant ? 'Save & Place Order' : 'Save & Complete Sale'}</>
                 )}
               </button>
             </div>

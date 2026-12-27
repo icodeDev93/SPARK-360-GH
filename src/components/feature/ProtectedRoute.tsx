@@ -6,6 +6,7 @@ import { useBusiness } from '@/contexts/BusinessContext';
 const PERMISSION_HOME: Record<string, string> = {
   dashboard: '/',
   pos: '/pos',
+  kitchen: '/kitchen',
   deliveries: '/deliveries',
   customers: '/customers',
   credit: '/credit',
@@ -65,7 +66,12 @@ export default function ProtectedRoute({
   }
 
   if (permission && currentUser && !hasPermission(permission)) {
-    return <Navigate to={defaultPathForRole(currentUser.role)} replace />;
+    // Send them to the first page they can open (a custom role may not include the level's usual
+    // first page, e.g. a "Kitchen" role with only the kitchen screen).
+    const home = Object.keys(PERMISSION_HOME).find((key) => hasPermission(key));
+    const target = home ? PERMISSION_HOME[home] : defaultPathForRole(currentUser.role);
+    if (target === location.pathname) return <Navigate to="/support" replace />;
+    return <Navigate to={target} replace />;
   }
 
   return <>{children}</>;

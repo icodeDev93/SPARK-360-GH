@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { pageLabel } from '@/lib/restaurantLabels';
 import { useInventory } from '@/hooks/useInventory';
 import { useCustomers } from '@/hooks/useCustomers';
 import { useSalesLog } from '@/hooks/useSalesLog';
@@ -70,6 +72,13 @@ export default function GlobalSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef  = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  // Restaurants see their own page names (e.g. Orders, Payment on Delivery).
+  const pages = useMemo(
+    () => PAGES.map((p) => (p.route ? { ...p, title: pageLabel(p.route, p.title, isRestaurant) } : p)),
+    [isRestaurant],
+  );
 
   const { items }               = useInventory();
   const { customers }           = useCustomers();
@@ -103,12 +112,12 @@ export default function GlobalSearch() {
   const results = useMemo<SearchResult[]>(() => {
     const q = query.trim().toLowerCase();
 
-    if (!q) return PAGES.slice(0, 8);
+    if (!q) return pages.slice(0, 8);
 
     const out: SearchResult[] = [];
 
     // Pages
-    PAGES.filter(p =>
+    pages.filter(p =>
       p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)
     ).forEach(p => out.push(p));
 
@@ -217,7 +226,7 @@ export default function GlobalSearch() {
     }));
 
     return out;
-  }, [query, items, customers, invoices, suppliers, orders, expenses]);
+  }, [query, pages, items, customers, invoices, suppliers, orders, expenses]);
 
   function go(r: SearchResult) {
     navigate(r.route);

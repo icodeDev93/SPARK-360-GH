@@ -14,6 +14,7 @@ import { friendlyErrorMessage } from '@/lib/appErrors';
 import { dateRangeLabel, exportRowsCsv, exportRowsPdf, formatCurrency, isWithinDateRange, type ExportColumn } from '@/lib/exportRecords';
 import type { DeliveryInput, DeliveryRecord, DeliveryStatus } from '@/types/erp';
 import { DELIVERY_STATUS_META, EMPTY_DELIVERY, hasRider, riderLabel, useDeliveries } from '@/hooks/useDeliveries';
+import { useKitchenTickets } from '@/hooks/useKitchenTickets';
 import DeliveryFormModal, { type DeliveryFormMode } from './components/DeliveryFormModal';
 import RidersPanel from './components/RidersPanel';
 import { deliveryMessage, directionsLink, formatLatLng, mapsLink, whatsappLink, whatsappNumber } from '@/lib/deliveryLocation';
@@ -110,7 +111,7 @@ export default function DeliveriesPage() {
   const { invoices } = useSalesLog();
   const { customers } = useCustomers();
   const { settings } = useSettings();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
   const { activeBusiness } = useBusiness();
   const { readOnly } = useSubscription();
   const { showFeedback } = useFeedbackModal();
@@ -132,6 +133,15 @@ export default function DeliveriesPage() {
   const [reason, setReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DeliveryRecord | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Restaurants: a delivery waits until the kitchen marks its order ready before a rider can take it.
+  const { tickets: kitchenTickets } = useKitchenTickets({
+    enabled: activeBusiness?.businessType === 'restaurant' && (hasPermission('kitchen') || hasPermission('pos')),
+  });
+  const cookingSales = useMemo(
+    () => new Set(kitchenTickets.filter((t) => t.status === 'new' || t.status === 'preparing').map((t) => t.saleId)),
+    [kitchenTickets],
+  );
+  const waitingForKitchen = (d: DeliveryRecord) => d.status === 'pending' && !!d.saleId && cookingSales.has(d.saleId);
 
   const canDelete = currentUser?.role === 'owner' || currentUser?.role === 'manager';
   const today = localDay(new Date());
@@ -480,7 +490,12 @@ export default function DeliveriesPage() {
                           <>
                             <p className="font-semibold text-slate-800">{riderLabel(d)}</p>
                             <p className="text-slate-400 text-xs">{d.riderType === 'outside' ? 'Outside service' : 'Own rider'}{d.riderVehicle ? ` · ${d.riderVehicle}` : ''}{d.riderPhone ? ` · ${d.riderPhone}` : ''}</p>
+                            {waitingForKitchen(d) && (
+                              <p className="inline-flex items-center gap-1 text-amber-700 text-xs font-semibold mt-0.5"><i className="ri-restaurant-line"></i>Waiting for kitchen</p>
+                            )}
                           </>
+                        ) : waitingForKitchen(d) ? (
+                          <span className="inline-flex items-center gap-1 text-amber-700 text-xs font-semibold"><i className="ri-restaurant-line"></i>Waiting for kitchen</span>
                         ) : (
                           <span className="text-slate-400 text-xs">Not assigned yet</span>
                         )}
@@ -497,9 +512,11 @@ export default function DeliveriesPage() {
                           <RowActions
                             label={`Actions for delivery to ${d.customerName || d.address}`}
                             actions={[
-                              !readOnly && d.status === 'pending' && { label: 'Send out', icon: 'ri-send-plane-line', disabled: busy, onClick: () => openSend(d) },
-                              (d.status === 'pending' || d.status === 'on_the_way') && hasRider(d) && { label: `Send to ${d.riderName || d.deliveryService || 'rider'} on WhatsApp`, icon: 'ri-whatsapp-line', onClick: () => sendOnWhatsapp(d) },
-                              (d.status === 'pending' || d.status === 'on_the_way') && { label: 'Directions', icon: 'ri-direction-line', onClick: () => { window.open(directionsLink(d), '_blank', 'noopener,noreferrer'); } },
+                              !readOnly && d.status === 'pending' && (waitingForKitchen(d)
+                                ? { label: 'Send out (waiting for kitchen)', icon: 'ri-restaurant-line', disabled: true, onClick: () => {} }
+                                : { label: 'Send out', icon: 'ri-send-plane-line', disabled: busy, onClick: () => openSend(d) }),
+                              (d.status === 'pending' || d.status === 'on_the_way') && hasRider(d) && !waitingForKitchen(d) && { label: `Send to ${d.riderName || d.deliveryService || 'rider'} on WhatsApp`, icon: 'ri-whatsapp-line', onClick: () => sendOnWhatsapp(d) },
+                              (d.status === 'pending' || d.status === 'on_the_way') && !waitingForKitchen(d) && { label: 'Directions', icon: 'ri-direction-line', onClick: () => { window.open(directionsLink(d), '_blank', 'noopener,noreferrer'); } },
                               !readOnly && d.status === 'on_the_way' && { label: 'Mark as delivered', icon: 'ri-check-line', disabled: busy, onClick: () => { void markDelivered(d); } },
                               !readOnly && d.status === 'on_the_way' && { label: 'Not delivered', icon: 'ri-error-warning-line', disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); } },
                               !readOnly && { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(d) },
@@ -541,6 +558,7 @@ export default function DeliveriesPage() {
           onClose={closeForm}
           customers={customers}
           sales={formMode === 'new' ? recentSales : undefined}
+          waitingForKitchen={!!formTarget && waitingForKitchen(formTarget)}
           subtitle={formTarget ? `${formTarget.receiptNo || formTarget.invoiceNo || 'Delivery'} · ${formTarget.customerName}` : undefined}
         />
       )}
@@ -599,18 +617,26 @@ export default function DeliveriesPage() {
                 <p className="text-[11px] text-slate-400 mt-1">{formatLatLng({ latitude: viewTarget.latitude, longitude: viewTarget.longitude })}</p>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2 py-3 border-b border-slate-100">
-              <a href={directionsLink(viewTarget)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                <i className="ri-direction-line"></i>Directions
-              </a>
-              {hasRider(viewTarget) ? (
-                <button type="button" onClick={() => sendOnWhatsapp(viewTarget)} className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 py-2 text-sm font-semibold text-white cursor-pointer" title={whatsappNumber(viewTarget.riderPhone) ? undefined : 'No WhatsApp number for this rider: WhatsApp will ask who to send it to'}>
-                  <i className="ri-whatsapp-line"></i>Send to rider
-                </button>
-              ) : (
-                <span className="flex items-center justify-center text-center text-xs text-slate-400">Choose a rider to send the details on WhatsApp</span>
-              )}
-            </div>
+            {waitingForKitchen(viewTarget) ? (
+              <p className="flex items-center gap-2 py-3 border-b border-slate-100 text-sm text-amber-700">
+                <i className="ri-restaurant-line"></i>Waiting for the kitchen. Directions and WhatsApp open once the order is ready.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 py-3 border-b border-slate-100">
+                <a href={directionsLink(viewTarget)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <i className="ri-direction-line"></i>Directions
+                </a>
+                {hasRider(viewTarget) ? (
+                  <button type="button" onClick={() => sendOnWhatsapp(viewTarget)} className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 py-2 text-sm font-semibold text-white cursor-pointer" title={whatsappNumber(viewTarget.riderPhone) ? undefined : 'No WhatsApp number for this rider: WhatsApp will ask who to send it to'}>
+                    <i className="ri-whatsapp-line"></i>Send to rider
+                  </button>
+                ) : (
+                  <span className="flex items-center justify-center text-center text-xs text-slate-400">
+                    {waitingForKitchen(viewTarget) ? 'Waiting for the kitchen. Choose a rider once it is ready.' : 'Choose a rider to send the details on WhatsApp'}
+                  </span>
+                )}
+              </div>
+            )}
             <DetailRow label="Items" value={viewTarget.itemsSummary} />
             <DetailRow label="Amounts" value={`${money(viewTarget.orderAmount)} order · ${money(viewTarget.deliveryFee)} delivery fee`} />
             <DetailRow label="Delivered by" value={riderLabel(viewTarget) ? <>{riderLabel(viewTarget)} ({viewTarget.riderType === 'outside' ? 'outside service' : 'own rider'}){viewTarget.riderVehicle && <> · {viewTarget.riderVehicle}</>}{viewTarget.riderPhone && <> · <a className="text-indigo-600" href={`tel:${viewTarget.riderPhone}`}>{viewTarget.riderPhone}</a></>}</> : 'Not assigned yet'} />

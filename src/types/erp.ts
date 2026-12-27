@@ -36,6 +36,8 @@ export interface InventoryItem {
   /** Food sold by amount: the lowest amount a customer can buy, and the till's quick amounts. */
   minAmount?: number;
   quickAmounts?: number[];
+  /** Restaurants: a sale of this item makes a kitchen ticket (default for made-to-order food). */
+  sendToKitchen?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -438,4 +440,53 @@ export interface PayrollAdvanceRepayment {
   lineId: string;
   amount: number;
   createdAt: string;
+}
+
+// ─── Kitchen tickets (restaurants) ────────────────────────────────────────────
+
+export type KitchenOrderType = 'eat_in' | 'takeaway' | 'delivery';
+export type KitchenTicketStatus = 'new' | 'preparing' | 'ready' | 'collected' | 'cancelled';
+
+export interface KitchenTicketItem {
+  itemId: string;
+  productCode: string;
+  productName: string;
+  quantity: number;
+  note: string;
+  /** false: handed over from the counter (drinks etc.), shown small on the kitchen screen. */
+  toKitchen: boolean;
+  done: boolean;
+  position: number;
+  /** What this item sold for on the sale (quantity x price). */
+  lineAmount: number;
+}
+
+export interface KitchenTicket {
+  ticketId: string;
+  saleId: string;
+  invoiceNo: string;
+  receiptNo: string;
+  orderDate: string;
+  /** Short number that starts again every day, e.g. 23 for "Order #23". */
+  orderNo: number;
+  orderType: KitchenOrderType;
+  status: KitchenTicketStatus;
+  customerName: string;
+  cashierName: string;
+  /** The person who made the sale. */
+  createdBy: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  readyAt: string | null;
+  collectedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string;
+  /** The sale's total (after discount and tax), as on the receipt. */
+  orderTotal: number;
+  /** Who moved the order along at each step ('' when not known). */
+  startedBy: string;
+  readyBy: string;
+  collectedBy: string;
+  cancelledBy: string;
+  items: KitchenTicketItem[];
 }

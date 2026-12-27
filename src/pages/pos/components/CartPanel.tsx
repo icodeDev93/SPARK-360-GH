@@ -6,7 +6,8 @@ import { useCustomers } from '@/hooks/useCustomers';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { calcLineItem, generateReceiptNo } from '@/services/salesService';
-import type { DeliveryInput, DeliveryRecord, PaymentMethod, SalePriceLevel } from '@/types/erp';
+import type { DeliveryInput, DeliveryRecord, KitchenOrderType, PaymentMethod, SalePriceLevel } from '@/types/erp';
+import { createKitchenTicket } from '@/hooks/useKitchenTickets';
 import { createDelivery, EMPTY_DELIVERY, hasRider, markDeliveryWhatsappSent, riderLabel, summarizeSaleItems } from '@/hooks/useDeliveries';
 import { deliveryMessage, whatsappLink } from '@/lib/deliveryLocation';
 import DeliveryFormModal from '@/pages/deliveries/components/DeliveryFormModal';
@@ -74,6 +75,14 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   // For a delivery sale: who it is for (picked before the delivery form), and the sale once saved.
   const [pendingCustomer, setPendingCustomer] = useState<{ customerId: string | null; customerName: string } | null>(null);
   const [savedDeliverySale, setSavedDeliverySale] = useState<SavedSale | null>(null);
+  // Restaurants: food items go to the kitchen screen. The order type stays as last chosen.
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  const [orderType, setOrderType] = useState<Exclude<KitchenOrderType, 'delivery'>>('takeaway');
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
+  const [editingNote, setEditingNote] = useState<string | null>(null);
+  const [kitchenOrderNo, setKitchenOrderNo] = useState<number | null>(null);
+  const [kitchenWarning, setKitchenWarning] = useState('');
+  const sendsToKitchen = isRestaurant && items.some((item) => item.sendToKitchen);
 
   const taxRate    = settings.taxEnabled ? settings.taxRate / 100 : 0;
   const subtotal   = items.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -129,8 +138,27 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     }));
     if (nextReceiptNo) setReceiptNo(nextReceiptNo);
 
+    // Restaurants: send the food to the kitchen. The sale is already saved, so a failure here only
+    // means the kitchen has to be told by mouth.
+    if (sendsToKitchen && activeBusinessId) {
+      const notes: Record<string, string> = {};
+      items.forEach((item) => {
+        const note = (itemNotes[item.id] ?? '').trim();
+        if (!note) return;
+        const code = item.productCode ?? item.id;
+        notes[code] = notes[code] ? `${notes[code]}; ${note}` : note;
+      });
+      try {
+        const orderNo = await createKitchenTicket(activeBusinessId, invoice.invoiceNo, isDelivery && canDeliver ? 'delivery' : orderType, notes);
+        setKitchenOrderNo(orderNo);
+      } catch (error) {
+        console.error(error);
+        setKitchenWarning('The sale is saved, but it did not reach the kitchen screen. Tell the kitchen about this order.');
+      }
+    }
+
     const saleDescription = isCreditSale
-      ? `Created credit invoice ${invoice.invoiceNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`
+      ? `Created ${isRestaurant ? 'payment on delivery order' : 'credit invoice'} ${invoice.invoiceNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`
       : `Completed sale ${nextReceiptNo} for ${customerName} - ${settings.currencySymbol}${grandTotal.toFixed(2)} via ${paymentMethod} (${saleItems.length} item${saleItems.length !== 1 ? 's' : ''})`;
     if (currentUser) {
       writeLog(currentUser, {
@@ -156,6 +184,8 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     setDeliveryNote('');
     setSavedDelivery(null);
     setWhatsappSent(false);
+    setKitchenOrderNo(null);
+    setKitchenWarning('');
 
     // Delivery sale: take the delivery details first. Nothing is saved until they are confirmed.
     if (canDeliver && isDelivery) {
@@ -224,7 +254,11 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             + (saved.status === 'on_the_way' ? `, sent out with ${saved.riderName || saved.deliveryService}` : ''),
         });
       }
-      setDeliveryNote(saved.status === 'on_the_way' ? 'Delivery recorded and sent out.' : 'Delivery recorded. Send it out from the Deliveries page.');
+      setDeliveryNote(saved.status === 'on_the_way'
+        ? 'Delivery recorded and sent out.'
+        : sendsToKitchen
+          ? 'Delivery recorded. Choose the rider when the kitchen marks it ready.'
+          : 'Delivery recorded. Send it out from the Deliveries page.');
       setSavedDelivery(saved);
       setDeliveryDraft(null);
       setPendingCustomer(null);
@@ -250,7 +284,13 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
     // Otherwise nothing was saved: back to the cart, which is unchanged.
   };
 
+  const resetKitchen = () => {
+    setItemNotes({});
+    setEditingNote(null);
+  };
+
   const handleNewSale = () => {
+    resetKitchen();
     setIsDelivery(false);
     setShowPaymentComplete(false);
     setShowReceipt(false);
@@ -260,6 +300,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   };
 
   const handleCloseReceipt = () => {
+    resetKitchen();
     setIsDelivery(false);
     setShowReceipt(false);
     setShowPaymentComplete(false);
@@ -303,6 +344,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   ) : null;
 
   const handleCloseCreditInvoice = () => {
+    resetKitchen();
     setIsDelivery(false);
     setCreditInvoice(null);
     onClear();
@@ -316,12 +358,12 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
         {/* Header */}
         <div className="flex-shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div>
-            <h2 className="text-slate-800 font-bold text-base">Current Sale</h2>
+            <h2 className="text-slate-800 font-bold text-base">{isRestaurant ? 'Current Order' : 'Current Sale'}</h2>
             <p className="text-slate-400 text-xs">{items.length} item{items.length !== 1 ? 's' : ''} in cart</p>
           </div>
           {items.length > 0 && (
             <button
-              onClick={onClear}
+              onClick={() => { resetKitchen(); onClear(); }}
               className="text-red-500 text-xs font-semibold hover:text-red-700 cursor-pointer whitespace-nowrap transition-all"
             >
               Clear All
@@ -338,8 +380,8 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
               <span className="w-12 h-12 flex items-center justify-center text-4xl mb-2">
                 <i className="ri-shopping-cart-2-line"></i>
               </span>
-              <p className="text-sm text-slate-400">Cart is empty</p>
-              <p className="text-xs text-slate-300 mt-1">Add products to start a sale</p>
+              <p className="text-sm text-slate-400">{isRestaurant ? 'No items yet' : 'Cart is empty'}</p>
+              <p className="text-xs text-slate-300 mt-1">{isRestaurant ? 'Tap a dish or drink to start an order' : 'Add products to start a sale'}</p>
             </div>
           ) : (
             items.map((item) => (
@@ -357,6 +399,29 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <div className="flex-1 min-w-0">
                   <p className="text-slate-800 text-xs font-semibold truncate">{item.name}</p>
                   <p className="text-indigo-600 text-xs font-bold font-mono">{settings.currencySymbol}{item.price.toFixed(2)}</p>
+                  {isRestaurant && item.sendToKitchen && (
+                    editingNote === item.id ? (
+                      <input
+                        autoFocus
+                        value={itemNotes[item.id] ?? ''}
+                        onChange={(e) => setItemNotes((prev) => ({ ...prev, [item.id]: e.target.value.slice(0, 120) }))}
+                        onBlur={() => setEditingNote(null)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setEditingNote(null); }}
+                        placeholder="e.g. no pepper, extra shito"
+                        aria-label={`Note for the kitchen about ${item.name}`}
+                        className="mt-1 w-full rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] text-slate-700 outline-none focus:border-amber-500"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditingNote(item.id)}
+                        className={`mt-1 flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${itemNotes[item.id] ? 'text-amber-700' : 'text-slate-400 hover:text-amber-700'}`}
+                      >
+                        <i className="ri-sticky-note-line"></i>
+                        <span className="truncate">{itemNotes[item.id] ? itemNotes[item.id] : 'Note for the kitchen'}</span>
+                      </button>
+                    )
+                  )}
                   {item.byAmount ? (
                     <p className="mt-1 text-[10px] text-slate-400">Customer's amount · not stock-counted</p>
                   ) : (
@@ -442,6 +507,28 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             </div>
           </div>
 
+          {sendsToKitchen && !(canDeliver && isDelivery) && (
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Order type">
+              {([
+                { key: 'eat_in', label: 'Eat in', icon: 'ri-restaurant-2-line' },
+                { key: 'takeaway', label: 'Takeaway', icon: 'ri-shopping-bag-3-line' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={orderType === opt.key}
+                  onClick={() => setOrderType(opt.key)}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm font-semibold cursor-pointer transition-all ${
+                    orderType === opt.key ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'
+                  }`}
+                >
+                  <i className={opt.icon}></i>{opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {canDeliver && (
             <button
               type="button"
@@ -485,17 +572,19 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
               disabled={items.length === 0 || processingSale || readOnly}
               className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
                 items.length === 0 || processingSale || readOnly
-                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  ? 'bg-orange-300 border-orange-300 text-white cursor-not-allowed'
                   : paymentMethod === 'Credit'
-                  ? 'bg-violet-600 border-violet-600 text-white'
-                  : 'bg-white border-slate-200 text-slate-600 hover:border-violet-300'
+                  ? 'bg-orange-700 border-orange-700 text-white ring-2 ring-orange-300 ring-offset-1'
+                  : 'bg-orange-600 border-orange-600 text-white hover:bg-orange-700 hover:border-orange-700'
               }`}
             >
-              <i className={`${CREDIT_METHOD.icon} text-base`}></i>
-              <span>{CREDIT_METHOD.label}</span>
-              {paymentMethod !== 'Credit' && (
-                <span className="text-slate-400 font-normal">(registered customers only)</span>
-              )}
+              <i className={`${CREDIT_METHOD.icon} text-base flex-shrink-0`}></i>
+              <span className="flex flex-col items-start leading-tight min-w-0">
+                <span className="whitespace-nowrap">{isRestaurant ? 'Payment on Delivery' : CREDIT_METHOD.label}</span>
+                {paymentMethod !== 'Credit' && (
+                  <span className="text-[10px] text-white font-medium whitespace-nowrap">Registered customers only</span>
+                )}
+              </span>
             </button>
           </div>
         </div>
@@ -514,7 +603,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             }`}
           >
             <i className={`${readOnly ? 'ri-lock-line' : paymentMethod === 'Credit' ? 'ri-file-list-3-line' : 'ri-check-line'} text-lg`}></i>
-            {readOnly ? 'Read-only' : paymentMethod === 'Credit' ? 'Create Invoice' : 'Complete Sale'}
+            {readOnly ? 'Read-only' : paymentMethod === 'Credit' ? (isRestaurant ? 'Save Order' : 'Create Invoice') : isRestaurant ? 'Place Order' : 'Complete Sale'}
           </button>
         </div>
       </div>
@@ -562,7 +651,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <i className="ri-check-line text-white text-6xl drop-shadow-md"></i>
               </div>
 
-              <h2 className="text-slate-900 text-2xl font-extrabold mb-3">Payment Complete</h2>
+              <h2 className="text-slate-900 text-2xl font-extrabold mb-3">{isRestaurant ? 'Order Placed' : 'Payment Complete'}</h2>
               <p className="text-slate-500 text-sm leading-6 mb-5">
                 Sale has been recorded for {receiptCustomerName}. You can print the receipt now or continue to a new sale.
               </p>
@@ -588,6 +677,16 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 </p>
               )}
               {deliveryWhatsappButton}
+              {kitchenOrderNo && (
+                <div className="-mt-1 mb-5 rounded-xl bg-amber-50 border border-amber-200 py-3 text-center">
+                  <p className="text-[11px] font-bold tracking-widest text-amber-700">ORDER</p>
+                  <p className="text-3xl font-black text-slate-800 leading-tight">#{kitchenOrderNo}</p>
+                  <p className="text-xs text-amber-700">Sent to the kitchen. Tell the customer their number.</p>
+                </div>
+              )}
+              {kitchenWarning && (
+                <p className="mb-4 rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-700">{kitchenWarning}</p>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -623,6 +722,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
           receiptNo={receiptNo}
           paymentMethod={paymentMethod}
           customerName={receiptCustomerName}
+          orderNo={kitchenOrderNo}
           onClose={handleCloseReceipt}
           onNewSale={handleNewSale}
         />
@@ -643,9 +743,11 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
             <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-violet-100 text-violet-600 mb-4">
               <i className="ri-file-list-3-line text-xl"></i>
             </div>
-            <h3 className="text-slate-800 font-bold text-base mb-1">Credit Invoice Created</h3>
+            <h3 className="text-slate-800 font-bold text-base mb-1">{isRestaurant ? 'Order Saved: Payment on Delivery' : 'Credit Invoice Created'}</h3>
             <p className="text-slate-500 text-sm mb-4">
-              No receipt has been generated yet. A receipt will be created when this invoice is paid.
+              {isRestaurant
+                ? 'No receipt yet. A receipt will be made when the customer pays.'
+                : 'No receipt has been generated yet. A receipt will be created when this invoice is paid.'}
             </p>
             <div className="bg-slate-50 rounded-xl p-4 space-y-2 mb-5">
               <div className="flex items-center justify-between text-sm">
@@ -667,6 +769,16 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
               </p>
             )}
             {deliveryWhatsappButton}
+            {kitchenOrderNo && (
+              <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 py-3 text-center">
+                <p className="text-[11px] font-bold tracking-widest text-amber-700">ORDER</p>
+                <p className="text-3xl font-black text-slate-800 leading-tight">#{kitchenOrderNo}</p>
+                <p className="text-xs text-amber-700">Sent to the kitchen.</p>
+              </div>
+            )}
+            {kitchenWarning && (
+              <p className="mb-4 rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-700">{kitchenWarning}</p>
+            )}
             <button
               onClick={handleCloseCreditInvoice}
               className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer transition-all"
@@ -688,7 +800,8 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
           onClose={closeDeliveryForm}
           customers={customers}
           showWhatsapp={false}
-          closeLabel={savedDeliverySale ? 'Finish without delivery' : 'Back to cart'}
+          waitingForKitchen={sendsToKitchen}
+          closeLabel={savedDeliverySale ? 'Finish without delivery' : isRestaurant ? 'Back to order' : 'Back to cart'}
           submitLabel={savedDeliverySale ? 'Save delivery' : 'Save delivery & complete sale'}
           subtitle={savedDeliverySale
             ? `Sale ${savedDeliverySale.receiptNo || savedDeliverySale.invoiceNo} is saved. Only the delivery is left.`

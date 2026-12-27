@@ -10,12 +10,15 @@ import PasswordInput from '@/components/ui/PasswordInput';
 import GlobalSearch from '@/components/feature/GlobalSearch';
 import NotificationsDropdown from '@/components/feature/NotificationsDropdown';
 import SupportButton from '@/components/feature/SupportButton';
+import KitchenReadyAlerts from '@/components/feature/KitchenReadyAlerts';
+import { pageLabel } from '@/lib/restaurantLabels';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 
 const pageTitles: Record<string, string> = {
   '/': 'Dashboard',
   '/pos': 'Sales (POS)',
   '/sales-history': 'Sales History',
+  '/kitchen': 'Kitchen',
   '/deliveries': 'Deliveries',
   '/payroll': 'Payroll',
   '/customers': 'Customers',
@@ -38,9 +41,9 @@ export default function Topbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { activeBusiness, canChooseBusiness } = useBusiness();
-  const title = location.pathname === '/inventory' && activeBusiness?.businessType === 'restaurant'
-    ? 'Menu & Stock'
-    : pageTitles[location.pathname] || 'GeoStella Business Management System';
+  const title = pageTitles[location.pathname]
+    ? pageLabel(location.pathname, pageTitles[location.pathname], activeBusiness?.businessType === 'restaurant')
+    : 'GeoStella Business Management System';
   const [showNotif, setShowNotif] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
@@ -65,6 +68,7 @@ export default function Topbar() {
   const { isCollapsed, toggle } = useSidebar();
 
   return (
+    <>
     <header className={`fixed top-0 left-0 right-0 h-16 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75 border-b border-slate-200/80 flex items-center gap-2 px-4 lg:px-8 z-20 transition-[left] duration-200 ease-out ${isCollapsed ? 'lg:left-[76px]' : 'lg:left-64'}`}>
       {/* Hamburger — mobile only */}
       <button
@@ -189,6 +193,9 @@ export default function Topbar() {
         <AccountSettingsModal onClose={() => setShowAccountSettings(false)} />
       )}
     </header>
+    {/* Restaurants: "order ready" alerts for the till, on every page. */}
+    <KitchenReadyAlerts />
+    </>
   );
 }
 

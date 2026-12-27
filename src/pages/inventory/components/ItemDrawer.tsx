@@ -146,6 +146,8 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
 
   const kind: ItemKind = isRestaurant ? (form.itemKind ?? 'goods') : 'goods';
   const isFood = kind !== 'goods';
+  // Restaurants: whether a sale of this item goes to the kitchen screen (made-to-order food by default).
+  const sendToKitchen = isRestaurant ? (form.sendToKitchen ?? kind === 'made') : false;
 
   const chooseKind = (next: ItemKind) => {
     setFormError('');
@@ -160,6 +162,8 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
         ...portions,
         itemKind: next,
         trackStock: next !== 'made' && next !== 'amount',
+        // A new item follows the usual choice for its kind; an existing one keeps what was set.
+        ...(item ? {} : { sendToKitchen: next === 'made' }),
         itemId: !item && !codeTouched && next !== 'goods' ? codeFromName(prev.productName) : prev.itemId,
       };
     });
@@ -286,6 +290,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
           ...form,
           itemKind: kind,
           trackStock: kind !== 'made' && kind !== 'amount',
+          sendToKitchen,
           minAmount,
           quickAmounts,
           itemId: code,
@@ -321,7 +326,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
     }
 
     const typedSupplier = supplierSearch.trim();
-    let itemToSave: FormState = { ...form, itemKind: 'goods', trackStock: true };
+    let itemToSave: FormState = { ...form, itemKind: 'goods', trackStock: true, sendToKitchen };
     if (typedSupplier && !form.supplier) {
       const exactSupplier = suppliers.find((supplier) =>
         supplier.toLowerCase() === typedSupplier.toLowerCase()
@@ -425,6 +430,23 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
                 })}
               </div>
             </div>
+          )}
+
+          {isRestaurant && (
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={sendToKitchen}
+                onChange={(e) => set('sendToKitchen', e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-indigo-600"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-800"><i className="ri-restaurant-line text-slate-400 mr-1"></i>Send to kitchen when sold</span>
+                <span className="block text-xs text-slate-500">
+                  The kitchen screen shows it as an order to prepare. Leave off for drinks and things handed over from the counter.
+                </span>
+              </span>
+            </label>
           )}
 
           {formError && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert">{formError}</p>}
@@ -687,32 +709,32 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
           )}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale Cost Price (₵) <RequiredMark /></label>
-              <input required type="number" min={0} step={0.01} value={form.wholesaleCostPrice} onChange={(e) => setNumber('wholesaleCostPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale Cost Price (₵)</label>
+              <input type="number" min={0} step={0.01} value={form.wholesaleCostPrice} onChange={(e) => setNumber('wholesaleCostPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single Cost Price (₵) <RequiredMark /></label>
-              <input required type="number" min={0} step={0.01} value={form.singleCostPrice} onChange={(e) => setNumber('singleCostPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single Cost Price (₵)</label>
+              <input type="number" min={0} step={0.01} value={form.singleCostPrice} onChange={(e) => setNumber('singleCostPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
           </div>
 
           <SectionHeader>Selling Prices</SectionHeader>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale SP (₵) <RequiredMark /></label>
-              <input required type="number" min={0} step={0.01} value={form.wholesaleSellingPrice} onChange={(e) => setWholesaleSellingPrice(e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale SP (₵)</label>
+              <input type="number" min={0} step={0.01} value={form.wholesaleSellingPrice} onChange={(e) => setWholesaleSellingPrice(e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Half SP (₵) <RequiredMark /></label>
-              <input required readOnly type="number" min={0} step={0.01} value={form.halfSellingPrice} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-500 outline-none bg-slate-50 font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Half SP (₵)</label>
+              <input readOnly type="number" min={0} step={0.01} value={form.halfSellingPrice} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-500 outline-none bg-slate-50 font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Quarter SP (₵) <RequiredMark /></label>
-              <input required readOnly type="number" min={0} step={0.01} value={form.quarterSellingPrice} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-500 outline-none bg-slate-50 font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Quarter SP (₵)</label>
+              <input readOnly type="number" min={0} step={0.01} value={form.quarterSellingPrice} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-500 outline-none bg-slate-50 font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single SP (₵) <RequiredMark /></label>
-              <input required type="number" min={0} step={0.01} value={form.singleSellingPrice} onChange={(e) => setNumber('singleSellingPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single SP (₵)</label>
+              <input type="number" min={0} step={0.01} value={form.singleSellingPrice} onChange={(e) => setNumber('singleSellingPrice', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
           </div>
 
@@ -727,20 +749,20 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
           <SectionHeader>Quantity Available</SectionHeader>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale Quantity <RequiredMark /></label>
-              <input required type="number" min={0} step={0.01} value={form.wholesaleQuantity} onChange={(e) => setPackNumber('wholesaleQuantity', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Wholesale Quantity</label>
+              <input type="number" min={0} step={0.01} value={form.wholesaleQuantity} onChange={(e) => setPackNumber('wholesaleQuantity', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single Quantity <RequiredMark /></label>
-              <input required type="number" min={0} value={form.singleQuantity} onChange={(e) => setPackNumber('singleQuantity', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Single Quantity</label>
+              <input type="number" min={0} value={form.singleQuantity} onChange={(e) => setPackNumber('singleQuantity', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Units Per Pack <RequiredMark /></label>
-              <input required type="number" min={0} value={form.quantityPerBox} onChange={(e) => setPackNumber('quantityPerBox', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Units Per Pack</label>
+              <input type="number" min={0} value={form.quantityPerBox} onChange={(e) => setPackNumber('quantityPerBox', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Stock Limit <RequiredMark /></label>
-              <input required type="number" min={0} value={form.stockLimit} onChange={(e) => setPackNumber('stockLimit', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Stock Limit</label>
+              <input type="number" min={0} value={form.stockLimit} onChange={(e) => setPackNumber('stockLimit', e.target.value)} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 transition-all font-mono" />
             </div>
           </div>
 

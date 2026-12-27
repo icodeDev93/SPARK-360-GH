@@ -24,6 +24,7 @@ type Row = {
   item_kind?: string | null;
   min_amount?: number | null;
   quick_amounts?: number[] | null;
+  send_to_kitchen?: boolean | null;
 };
 
 const toItem = (r: Row): InventoryItem => enrichInventoryItem({
@@ -48,6 +49,7 @@ const toItem = (r: Row): InventoryItem => enrichInventoryItem({
   itemKind: r.item_kind === 'batch' || r.item_kind === 'made' || r.item_kind === 'amount' ? r.item_kind : (r.track_stock === false ? 'made' : 'goods'),
   minAmount: Number(r.min_amount) || 0,
   quickAmounts: Array.isArray(r.quick_amounts) ? r.quick_amounts.map(Number).filter((n) => n > 0) : [],
+  sendToKitchen: r.send_to_kitchen === true,
   createdAt: r.created_at ?? '',
   updatedAt: r.updated_at ?? '',
 } as InventoryItem);
@@ -103,6 +105,7 @@ const kindColumns = (i: InventoryItem) => {
     track_stock: kind !== 'made' && !byAmount,
     min_amount: byAmount ? Math.max(0, Number(i.minAmount) || 0) : 0,
     quick_amounts: byAmount ? (i.quickAmounts ?? []).filter((n) => n > 0).slice(0, 8) : [],
+    send_to_kitchen: i.sendToKitchen ?? kind === 'made',
   };
 };
 

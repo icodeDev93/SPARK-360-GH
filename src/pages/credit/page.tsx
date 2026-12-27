@@ -7,6 +7,7 @@ import CreditPaymentHistory from '@/components/feature/CreditPaymentHistory';
 import { useSalesLog } from '@/hooks/useSalesLog';
 import { useCustomers } from '@/hooks/useCustomers';
 import { useAuth } from '@/hooks/useAuth';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { useSettings } from '@/hooks/useSettings';
 import type { InvoiceRecord, PaymentMethod } from '@/types/erp';
 import { writeLog } from '@/lib/activityLog';
@@ -75,6 +76,8 @@ export default function CreditPage() {
   const { invoices, creditPayments, recordCreditPayment, processReturn, deleteInvoice } = useSalesLog();
   const { customers } = useCustomers();
   const { currentUser } = useAuth();
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const { showFeedback } = useFeedbackModal();
   const { settings } = useSettings();
   const { invoiceDueDays } = settings;
@@ -247,15 +250,15 @@ export default function CreditPage() {
     <AppLayout>
       {/* Header */}
       <div className="mb-6">
-        <h2 className="text-slate-800 font-bold text-xl">Credit Invoices</h2>
-        <p className="text-slate-400 text-sm mt-0.5">Outstanding credit sales awaiting payment</p>
+        <h2 className="text-slate-800 font-bold text-xl">{isRestaurant ? 'Payment on Delivery' : 'Credit Invoices'}</h2>
+        <p className="text-slate-400 text-sm mt-0.5">{isRestaurant ? 'Orders still waiting to be paid for' : 'Outstanding credit sales awaiting payment'}</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
           { label: 'Total Outstanding', value: fmtMoney(totalOutstanding),        icon: 'ri-hand-coin-line',        color: 'bg-amber-50 text-amber-600' },
-          { label: 'Credit Invoices',   value: String(creditInvoices.length), icon: 'ri-file-list-3-line',      color: 'bg-indigo-50 text-indigo-600' },
+          { label: isRestaurant ? 'Unpaid Orders' : 'Credit Invoices', value: String(creditInvoices.length), icon: 'ri-file-list-3-line',      color: 'bg-indigo-50 text-indigo-600' },
           { label: 'Customers in Debt', value: String(uniqueCustomers),       icon: 'ri-group-line',            color: 'bg-violet-50 text-violet-600' },
           {
             label: 'Oldest Invoice',

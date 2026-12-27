@@ -200,6 +200,35 @@ export async function createDelivery(businessId: string, rawInput: DeliveryInput
   return toRecord(data as Row);
 }
 
+/** Saves changes to a delivery. Used by the Deliveries page and the till's "order ready" alert. */
+export async function saveDelivery(businessId: string, deliveryId: string, rawInput: DeliveryInput): Promise<DeliveryRecord> {
+  const input = cleanDeliveryInput(rawInput);
+  const { data, error } = await api
+    .from('deliveries')
+    .update(toRow(input))
+    .eq('business_id', businessId)
+    .eq('id', deliveryId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return toRecord(data as Row);
+}
+
+/** The delivery recorded for a sale (the newest one that isn't cancelled), or null. */
+export async function fetchDeliveryForSale(businessId: string, saleId: string): Promise<DeliveryRecord | null> {
+  const { data, error } = await api
+    .from('deliveries')
+    .select('*')
+    .eq('business_id', businessId)
+    .eq('sale_id', saleId)
+    .neq('status', 'cancelled')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const row = (data as Row[] | null)?.[0];
+  return row ? toRecord(row) : null;
+}
+
 /** Notes that the details were sent to the rider on WhatsApp (the server stamps the time). */
 export async function markDeliveryWhatsappSent(businessId: string, deliveryId: string): Promise<DeliveryRecord> {
   const { data, error } = await api
@@ -265,16 +294,8 @@ export function useDeliveries() {
   };
 
   const updateDelivery = async (deliveryId: string, rawInput: DeliveryInput) => {
-    const input = cleanDeliveryInput(rawInput);
-    const { data, error } = await api
-      .from('deliveries')
-      .update(toRow(input))
-      .eq('business_id', activeBusinessId)
-      .eq('id', deliveryId)
-      .select('*')
-      .single();
-    if (error) throw error;
-    const saved = toRecord(data as Row);
+    if (!activeBusinessId) throw new Error('Select a business first.');
+    const saved = await saveDelivery(activeBusinessId, deliveryId, rawInput);
     replace(saved);
     return saved;
   };
