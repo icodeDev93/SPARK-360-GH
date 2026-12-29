@@ -11,6 +11,7 @@ import GlobalSearch from '@/components/feature/GlobalSearch';
 import NotificationsDropdown from '@/components/feature/NotificationsDropdown';
 import SupportButton from '@/components/feature/SupportButton';
 import KitchenReadyAlerts from '@/components/feature/KitchenReadyAlerts';
+import ApprovalAlerts from '@/components/feature/ApprovalAlerts';
 import { pageLabel } from '@/lib/restaurantLabels';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 
@@ -195,6 +196,7 @@ export default function Topbar() {
     </header>
     {/* Restaurants: "order ready" alerts for the till, on every page. */}
     <KitchenReadyAlerts />
+    <ApprovalAlerts />
     </>
   );
 }

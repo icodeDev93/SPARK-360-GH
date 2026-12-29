@@ -3,6 +3,7 @@ import { useSalesLog } from '@/hooks/useSalesLog';
 import { useExpenses } from '@/hooks/useExpenses';
 import { useInventory } from '@/hooks/useInventory';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
 import {
   exportSalesCSV,
   exportProductsCSV,
@@ -29,6 +30,7 @@ export default function ExportMenu({ activeTab, filter }: Props) {
   const { expenses } = useExpenses();
   const { items } = useInventory();
   const { activeBusiness } = useBusiness();
+  const { hasPermission } = useAuth();
   const businessDetails = activeBusiness ? {
     businessName: activeBusiness.businessName,
     legalName: activeBusiness.legalName,
@@ -128,6 +130,9 @@ export default function ExportMenu({ activeTab, filter }: Props) {
     : status === 'exporting'
     ? 'bg-slate-200 text-slate-500 cursor-wait'
     : 'bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-600';
+
+  // No Export & download right: no menu at all.
+  if (!hasPermission('export')) return null;
 
   return (
     <div className="relative" ref={ref}>

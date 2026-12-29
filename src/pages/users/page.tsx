@@ -2,8 +2,8 @@ import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
 import type { UserRole, PermissionOverrides } from '@/hooks/useAuth';
-import { ROLE_LABELS, ALL_PERMISSIONS, NEVER_FOR_CASHIER, useAuth } from '@/hooks/useAuth';
-import { permissionLabel } from '@/lib/restaurantLabels';
+import { ROLE_LABELS, NEVER_FOR_CASHIER, useAuth } from '@/hooks/useAuth';
+import AccessEditor from '@/components/feature/AccessEditor';
 import { api } from '@/lib/api';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { writeLog, diffFields } from '@/lib/activityLog';
@@ -192,26 +192,22 @@ export default function UsersPage() {
     }));
   }
 
-  // Toggle a permission override for the user being edited
-  function togglePermission(key: string) {
-    const rolePerms = form.role === 'owner'
-      ? (ALL_PERMISSIONS.map((p) => p.key) as string[])
-      : formCustomRole?.permissions ?? (rolePermissions[form.role as 'manager' | 'cashier'] ?? []);
-    const roleHas = rolePerms.includes(key);
-
+  // Switch permissions on or off for the person being edited. Each change becomes an override:
+  // something their role gives is turned off ("revoked"); something it doesn't is granted.
+  function changePermissions(changes: Record<string, boolean>) {
+    const rolePerms = formCustomRole?.permissions ?? (rolePermissions[form.role as 'manager' | 'cashier'] ?? []);
     setForm((prev) => {
-      const { granted, revoked } = prev.overrides;
-      if (roleHas) {
-        // Role provides this — toggle revoke
-        return revoked.includes(key)
-          ? { ...prev, overrides: { granted, revoked: revoked.filter((p) => p !== key) } }
-          : { ...prev, overrides: { granted, revoked: [...revoked, key] } };
-      } else {
-        // Role doesn't provide this — toggle custom grant
-        return granted.includes(key)
-          ? { ...prev, overrides: { granted: granted.filter((p) => p !== key), revoked } }
-          : { ...prev, overrides: { granted: [...granted, key], revoked } };
+      let granted = [...prev.overrides.granted];
+      let revoked = [...prev.overrides.revoked];
+      for (const [key, on] of Object.entries(changes)) {
+        if (form.role === 'cashier' && on && NEVER_FOR_CASHIER.includes(key)) continue;
+        const roleHas = rolePerms.includes(key);
+        granted = granted.filter((k) => k !== key);
+        revoked = revoked.filter((k) => k !== key);
+        if (on && !roleHas) granted.push(key);
+        if (!on && roleHas) revoked.push(key);
       }
+      return { ...prev, overrides: { granted, revoked } };
     });
   }
 
@@ -791,54 +787,15 @@ export default function UsersPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
-                      {ALL_PERMISSIONS
-                        // Payroll is never available to attendants.
-                        .filter((perm) => form.role !== 'cashier' || !NEVER_FOR_CASHIER.includes(perm.key))
-                        // The kitchen screen only exists for restaurants.
-                        .filter((perm) => perm.key !== 'kitchen' || activeBusiness?.businessType === 'restaurant')
-                        .map((perm) => {
-                        const state = getPermState(perm.key);
-                        const checked = state === 'role' || state === 'custom';
-                        return (
-                          <label
-                            key={perm.key}
-                            onClick={() => togglePermission(perm.key)}
-                            className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all select-none ${
-                              state === 'role'    ? 'bg-indigo-50 border-indigo-100' :
-                              state === 'custom'  ? 'bg-emerald-50 border-emerald-100' :
-                              state === 'revoked' ? 'bg-red-50 border-red-100' :
-                              'bg-white border-slate-100 hover:border-slate-200'
-                            }`}
-                          >
-                            <div className={`w-4 h-4 flex-shrink-0 rounded flex items-center justify-center border-2 transition-all ${
-                              state === 'role'    ? 'bg-indigo-600 border-indigo-600' :
-                              state === 'custom'  ? 'bg-emerald-600 border-emerald-600' :
-                              state === 'revoked' ? 'bg-white border-red-300' :
-                              'bg-white border-slate-300'
-                            }`}>
-                              {checked && <i className="ri-check-line text-white" style={{ fontSize: '10px' }}></i>}
-                              {state === 'revoked' && <i className="ri-close-line text-red-400" style={{ fontSize: '10px' }}></i>}
-                            </div>
-                            <span className={`text-xs font-semibold flex-1 ${
-                              state === 'role'    ? 'text-indigo-700' :
-                              state === 'custom'  ? 'text-emerald-700' :
-                              state === 'revoked' ? 'text-red-500' :
-                              'text-slate-500'
-                            }`}>
-                              {permissionLabel(perm.key, perm.label, activeBusiness?.businessType === 'restaurant')}
-                            </span>
-                            {state === 'custom'  && <span className="text-xs font-bold text-emerald-500">+</span>}
-                            {state === 'revoked' && <span className="text-xs font-bold text-red-400">Off</span>}
-                          </label>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center gap-4 mt-3 text-xs text-slate-400">
-                      <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-indigo-600 inline-block"></span>From role</span>
-                      <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span>Custom grant</span>
-                      <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm border-2 border-red-300 inline-block"></span>Blocked</span>
-                    </div>
+                    <AccessEditor
+                      compact
+                      has={(key) => { const state = getPermState(key); return state === 'role' || state === 'custom'; }}
+                      onChange={changePermissions}
+                      attendant={form.role === 'cashier'}
+                      isRestaurant={activeBusiness?.businessType === 'restaurant'}
+                      mark={(key) => { const state = getPermState(key); return state === 'custom' ? 'custom' : state === 'revoked' ? 'revoked' : null; }}
+                    />
+                    <p className="mt-3 text-xs text-slate-400">Starts from their role. Anything you change here applies to this person only.</p>
                   </>
                 )}
               </div>

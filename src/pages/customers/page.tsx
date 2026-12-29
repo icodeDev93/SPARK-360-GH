@@ -53,7 +53,11 @@ const EMPTY_FORM = {
 
 export default function CustomersPage() {
   const { customers, addCustomer: dbAddCustomer, updateCustomer, deleteCustomer } = useCustomers();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
+  // Access level for this page: view only, add & edit, or full (with delete).
+  const canEdit = hasPermission('customers.edit');
+  const canDelete = hasPermission('customers.delete');
   const { showFeedback } = useFeedbackModal();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -310,6 +314,7 @@ export default function CustomersPage() {
           />
         </div>
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          {canExport && (<>
           <button onClick={() => exportCustomers('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
             <i className="ri-file-excel-2-line text-base"></i>
             Export to CSV
@@ -318,14 +323,15 @@ export default function CustomersPage() {
             <i className="ri-file-pdf-2-line text-base"></i>
             Export to PDF
           </button>
+          </>)}
         </div>
-        <button
+        {canEdit && (<button
           onClick={() => setShowAddForm(true)}
           className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
         >
           <i className="ri-add-line text-base"></i>
           Add Customer
-        </button>
+        </button>)}
       </div>
 
       {/* Stats */}
@@ -352,7 +358,7 @@ export default function CustomersPage() {
       <BulkActionBar
         selectedCount={selectedIds.length}
         onClear={() => setSelectedIds([])}
-        onDelete={() => setBulkDeleteOpen(true)}
+        onDelete={canDelete ? () => setBulkDeleteOpen(true) : undefined}
       />
       <div className="bg-white rounded-xl overflow-hidden border border-slate-100">
         <div className="overflow-x-auto">
@@ -441,8 +447,8 @@ export default function CustomersPage() {
                         actions={[
                           { label: 'View history', icon: 'ri-history-line', onClick: () => setSelectedCustomer(c) },
                           c.outstandingBalance > 0 && { label: 'Record payment', icon: 'ri-money-dollar-circle-line', onClick: () => openPayment(c) },
-                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(c) },
-                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(c) },
+                          canEdit && { label: 'Edit', icon: 'ri-edit-line', onClick: () => openEdit(c) },
+                          canDelete && { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(c) },
                         ]}
                       />
                     </td>

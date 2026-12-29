@@ -44,7 +44,8 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
 export default function BankDepositPage() {
   const { deposits, loading, addDeposit, updateDeposit, deleteDeposit, totalDeposits } = useBankDeposits();
   const { banks, loading: banksLoading, addBank, updateBank, deleteBank } = useBanks();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
   const { showFeedback } = useFeedbackModal();
   const [activeTab, setActiveTab] = useState<'deposits' | 'banks'>('deposits');
   const [showModal, setShowModal] = useState(false);
@@ -394,6 +395,7 @@ export default function BankDepositPage() {
             <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="Start date" />
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="End date" />
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+              {canExport && (<>
               <button onClick={() => exportDeposits('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
                 <i className="ri-file-excel-2-line text-base"></i>
                 Export to CSV
@@ -402,6 +404,7 @@ export default function BankDepositPage() {
                 <i className="ri-file-pdf-2-line text-base"></i>
                 Export to PDF
               </button>
+              </>)}
             </div>
           </div>
 

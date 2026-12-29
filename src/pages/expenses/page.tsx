@@ -70,7 +70,11 @@ export default function ExpensesPage() {
     addCategory, renameCategory, deleteCategory,
     totalByCategory, grandTotalGHS,
   } = useExpenses();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
+  // Access level for this page: view only, add & edit, or full (with delete).
+  const canEdit = hasPermission('expenses.edit');
+  const canDelete = hasPermission('expenses.delete');
   const { showFeedback } = useFeedbackModal();
   const [showForm, setShowForm]           = useState(false);
   const [editTarget, setEditTarget]       = useState<ExpenseRecord | null>(null);
@@ -259,20 +263,20 @@ export default function ExpensesPage() {
           <p className="text-slate-400 text-sm mt-0.5">Track and manage all business expenses</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          {canEdit && (<button
             onClick={() => { setCategoryModalOpen(true); setNewCategory(''); setCategoryError(''); }}
             className="flex items-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap"
           >
             <i className="ri-price-tag-3-line text-base"></i>
             Add Category
-          </button>
-          <button
+          </button>)}
+          {canEdit && (<button
             onClick={() => { setEditTarget(null); setShowForm(true); }}
             className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap"
           >
             <i className="ri-add-line text-base"></i>
             Add Expense
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -360,6 +364,7 @@ export default function ExpensesPage() {
         <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="Start date" />
         <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="End date" />
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          {canExport && (<>
           <button onClick={() => exportExpenses('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
             <i className="ri-file-excel-2-line text-base"></i>
             Export to CSV
@@ -368,6 +373,7 @@ export default function ExpensesPage() {
             <i className="ri-file-pdf-2-line text-base"></i>
             Export to PDF
           </button>
+          </>)}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {(['All', ...categories] as string[]).map((cat) => (
@@ -390,7 +396,7 @@ export default function ExpensesPage() {
       <BulkActionBar
         selectedCount={selectedIds.length}
         onClear={() => setSelectedIds([])}
-        onDelete={() => setBulkDeleteOpen(true)}
+        onDelete={canDelete ? () => setBulkDeleteOpen(true) : undefined}
       />
       <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
@@ -463,8 +469,8 @@ export default function ExpensesPage() {
                         label={`Actions for expense ${e.expenseId}`}
                         actions={[
                           !!e.proofUrl && { label: 'View proof', icon: 'ri-attachment-2', onClick: () => { window.open(e.proofUrl, '_blank', 'noopener,noreferrer'); } },
-                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => handleEdit(e) },
-                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(e.expenseId) },
+                          canEdit && { label: 'Edit', icon: 'ri-edit-line', onClick: () => handleEdit(e) },
+                          canDelete && { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(e.expenseId) },
                         ]}
                       />
                     </td>
@@ -595,14 +601,14 @@ export default function ExpensesPage() {
                                 >
                                   <i className="ri-edit-line text-sm"></i>
                                 </button>
-                                <button
+                                {canDelete && (<button
                                   onClick={() => handleDeleteCategory(category)}
                                   disabled={count > 0}
                                   className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-red-500 hover:border-red-200 disabled:opacity-40 disabled:hover:text-slate-500 disabled:hover:border-slate-200 cursor-pointer"
                                   title={count > 0 ? 'Category is in use' : 'Delete category'}
                                 >
                                   <i className="ri-delete-bin-line text-sm"></i>
-                                </button>
+                                </button>)}
                               </div>
                             </div>
                           )}

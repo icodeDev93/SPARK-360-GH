@@ -3,6 +3,7 @@ import type { Customer, CustomerStatus, PaymentMethod } from '@/types/erp';
 import { sanitizeText, sanitizeMultiline } from '@/lib/sanitize';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
 
 type Step = 'select' | 'phone' | 'found' | 'not_found' | 'add_form';
 
@@ -40,6 +41,10 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
     statusFlag: 'Active' as CustomerStatus,
     outstandingBalance: '0.00',
   });
+
+  // Registering a customer needs Customers: Add & edit.
+  const { hasPermission } = useAuth();
+  const canAddCustomer = hasPermission('customers.edit');
 
   const normalizedSearch = phone.trim().toLowerCase();
   const normalizedPhoneSearch = phone.trim().replace(/\s/g, '');
@@ -214,7 +219,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                 <i className="ri-arrow-right-s-line text-slate-300 group-hover:text-emerald-400 ml-auto text-xl"></i>
               </button>
 
-              <button
+              {canAddCustomer && (<button
                 onClick={() => startNewCustomer('select')}
                 className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-slate-200 hover:border-orange-400 hover:bg-orange-50 text-left transition-all cursor-pointer group"
               >
@@ -226,7 +231,7 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                   <p className="text-slate-400 text-xs mt-0.5">Register them now with name and phone</p>
                 </div>
                 <i className="ri-arrow-right-s-line text-slate-300 group-hover:text-orange-400 ml-auto text-xl"></i>
-              </button>
+              </button>)}
             </div>
           )}
 
@@ -286,14 +291,14 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                 <i className="ri-search-line"></i>
                 Search Customer
               </button>
-              <button
+              {canAddCustomer && (<button
                 type="button"
                 onClick={() => startNewCustomer('phone')}
                 className="w-full py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <i className="ri-user-add-line"></i>
                 Add a new customer instead
-              </button>
+              </button>)}
             </div>
           )}
 
@@ -349,13 +354,13 @@ export default function CustomerSelectModal({ customers, addCustomer, onComplete
                 </p>
               </div>
 
-              <button
+              {canAddCustomer && (<button
                 onClick={() => startNewCustomer('not_found')}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <i className="ri-user-add-line"></i>
                 Add as New Customer
-              </button>
+              </button>)}
 
               <button
                 onClick={() => { setPhone(''); setStep('phone'); }}

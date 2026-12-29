@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth, ALL_PERMISSIONS, NEVER_FOR_CASHIER, type DynamicPermissions } from '@/hooks/useAuth';
-import { permissionLabel } from '@/lib/restaurantLabels';
+import AccessEditor from '@/components/feature/AccessEditor';
+import { accessKeyLabel, applyToList } from '@/lib/accessLevels';
 import { api } from '@/lib/api';
 import { writeLog } from '@/lib/activityLog';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
@@ -30,68 +31,31 @@ const ROLE_META: Record<ConfigRole, { label: string; color: string; bg: string; 
 };
 
 /** Counter work only: such a role works like an attendant (one shop, can't delete records). Mirrors custom_role_level() in the database. */
-const COUNTER_ONLY = ['pos', 'deliveries', 'sales-history', 'customers', 'credit', 'dashboard', 'kitchen'];
+const COUNTER_ONLY = ['pos', 'deliveries', 'deliveries.edit', 'sales-history', 'customers', 'customers.edit', 'credit', 'dashboard', 'kitchen', 'export', 'void-sales', 'approve'];
 const levelFor = (perms: string[]): ConfigRole => perms.every((p) => COUNTER_ONLY.includes(p)) ? 'cashier' : 'manager';
 const LEVEL_NOTE: Record<ConfigRole, string> = {
   cashier: 'Counter role: people with it work in one shop only and can’t delete records.',
-  manager: 'People with this role can work in more than one shop and can delete records in the areas ticked.',
+  manager: 'People with this role can work in more than one shop and can delete records where they have Full access.',
 };
 
-const permLabel = (key: string) => ALL_PERMISSIONS.find((p) => p.key === key)?.label ?? key;
+const pageName = (key: string) => ALL_PERMISSIONS.find((p) => p.key === key)?.label ?? key;
+const permLabel = (key: string) => accessKeyLabel(key, pageName);
+/** Pages ticked, for the "n selected" count (levels and extra rights are not counted twice). */
+const pageCount = (perms: string[]) => perms.filter((p) => ALL_PERMISSIONS.some((page) => page.key === p)).length;
 
-function PermissionGrid({ level, perms, onToggle, readOnly, compact }: {
-  level: ConfigRole; perms: string[]; onToggle: (key: string) => void; readOnly?: boolean; compact?: boolean;
+function PermissionGrid({ level, perms, onChange, readOnly, compact }: {
+  level: ConfigRole; perms: string[]; onChange: (changes: Record<string, boolean>) => void; readOnly?: boolean; compact?: boolean;
 }) {
   const { activeBusiness } = useBusiness();
-  const isRestaurant = activeBusiness?.businessType === 'restaurant';
   return (
-    <div className={`grid grid-cols-1 sm:grid-cols-2 ${compact ? 'gap-2' : 'gap-3 mb-6'}`}>
-      {ALL_PERMISSIONS.filter((perm) => perm.key !== 'kitchen' || isRestaurant).map((perm) => {
-        if (level === 'cashier' && NEVER_FOR_CASHIER.includes(perm.key)) {
-          return (
-            <div key={perm.key} className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-100 bg-slate-50 select-none" title="Not available for attendants">
-              <div className="w-5 h-5 flex-shrink-0 rounded flex items-center justify-center border-2 border-slate-200 bg-slate-100">
-                <i className="ri-lock-line text-slate-400 text-[10px]"></i>
-              </div>
-              <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                <span className="w-8 h-8 flex items-center justify-center rounded-lg flex-shrink-0 bg-slate-100 text-slate-300">
-                  <i className={`${perm.icon} text-sm`}></i>
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-400">{permissionLabel(perm.key, perm.label, isRestaurant)}</span>
-                  <span className="block text-[11px] text-slate-400">Not available for attendants</span>
-                </span>
-              </div>
-            </div>
-          );
-        }
-        const checked = perms.includes(perm.key);
-        return (
-          <button
-            type="button"
-            key={perm.key}
-            disabled={readOnly}
-            onClick={() => onToggle(perm.key)}
-            aria-pressed={checked}
-            className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all select-none ${readOnly ? 'cursor-default' : 'cursor-pointer'} ${
-              checked ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-slate-100 hover:border-slate-200'
-            }`}
-          >
-            <span className={`w-5 h-5 flex-shrink-0 rounded flex items-center justify-center border-2 transition-all ${
-              checked ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'
-            }`}>
-              {checked && <i className="ri-check-line text-white text-xs"></i>}
-            </span>
-            <span className={`w-8 h-8 flex items-center justify-center rounded-lg flex-shrink-0 ${
-              checked ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400'
-            }`}>
-              <i className={`${perm.icon} text-sm`}></i>
-            </span>
-            <span className={`text-sm font-semibold ${checked ? 'text-indigo-800' : 'text-slate-600'}`}>{permissionLabel(perm.key, perm.label, isRestaurant)}</span>
-          </button>
-        );
-      })}
-    </div>
+    <AccessEditor
+      has={(key) => perms.includes(key)}
+      onChange={onChange}
+      attendant={level === 'cashier'}
+      isRestaurant={activeBusiness?.businessType === 'restaurant'}
+      readOnly={readOnly}
+      compact={compact}
+    />
   );
 }
 
@@ -151,18 +115,19 @@ export default function RolePermissionsSection() {
   }, [activeBusinessId]);
   useEffect(() => { void loadHolders(); }, [loadHolders, customRoles]);
 
-  function toggleBuiltIn(permKey: string) {
+  function changeBuiltIn(changes: Record<string, boolean>) {
     if (!isBuiltIn) return;
     const role = activeTab as ConfigRole;
     setLocalPerms((prev) => {
-      const current = prev[role];
-      const next = current.includes(permKey) ? current.filter((p) => p !== permKey) : [...current, permKey];
+      let next = applyToList(prev[role], changes);
+      // Attendants can never hold manager-only rights.
+      if (role === 'cashier') next = next.filter((p) => !NEVER_FOR_CASHIER.includes(p));
       return { ...prev, [role]: next };
     });
   }
 
-  function toggleCustom(permKey: string) {
-    setDraftPerms((prev) => prev.includes(permKey) ? prev.filter((p) => p !== permKey) : [...prev, permKey]);
+  function changeCustom(changes: Record<string, boolean>) {
+    setDraftPerms((prev) => applyToList(prev, changes));
   }
 
   async function handleSaveBuiltIn() {
@@ -189,8 +154,8 @@ export default function RolePermissionsSection() {
         const next = localPerms[role];
         const added   = next.filter((p) => !prev.includes(p));
         const removed = prev.filter((p) => !next.includes(p));
-        if (added.length)   lines.push(`${ROLE_META[role].label}: granted [${added.join(', ')}]`);
-        if (removed.length) lines.push(`${ROLE_META[role].label}: revoked [${removed.join(', ')}]`);
+        if (added.length)   lines.push(`${ROLE_META[role].label}: granted [${added.map(permLabel).join(', ')}]`);
+        if (removed.length) lines.push(`${ROLE_META[role].label}: revoked [${removed.map(permLabel).join(', ')}]`);
       });
       writeLog(currentUser, {
         category: 'settings', action: 'edit',
@@ -216,7 +181,7 @@ export default function RolePermissionsSection() {
     if (name.length > 40) { setNewError('Keep the name to 40 characters or fewer.'); return; }
     if (nameTaken(name)) { setNewError('That name is already used. Pick another.'); return; }
     const perms = newPerms;
-    if (!perms.length) { setNewError('Tick at least one thing this role can access.'); return; }
+    if (!pageCount(perms)) { setNewError('Give this role access to at least one page.'); return; }
     if (!activeBusinessId || !currentUser) { setNewError('Select an active business first.'); return; }
     setSaving(true);
     setNewError('');
@@ -355,7 +320,7 @@ export default function RolePermissionsSection() {
               <p className="text-slate-500 text-xs mt-0.5">{ROLE_META[activeTab as ConfigRole].desc}</p>
             </div>
           </div>
-          <PermissionGrid level={activeTab as ConfigRole} perms={localPerms[activeTab as ConfigRole]} onToggle={toggleBuiltIn} />
+          <PermissionGrid level={activeTab as ConfigRole} perms={localPerms[activeTab as ConfigRole]} onChange={changeBuiltIn} />
         </>
       ) : activeCustom ? (
         <>
@@ -378,7 +343,7 @@ export default function RolePermissionsSection() {
               {holderCount === 0 ? 'Nobody has this role yet. Give it to someone in Users → Edit.' : `${holderCount} ${holderCount === 1 ? 'person has' : 'people have'} this role.`}
             </p>
           </div>
-          <PermissionGrid level="manager" perms={draftPerms} onToggle={toggleCustom} readOnly={!isOwner} />
+          <PermissionGrid level="manager" perms={draftPerms} onChange={changeCustom} readOnly={!isOwner} />
         </>
       ) : null}
 
@@ -470,7 +435,7 @@ export default function RolePermissionsSection() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                   <legend className="text-sm font-semibold text-slate-700">What this role can access</legend>
                   <span className="flex items-center gap-3 text-xs">
-                    <span className="text-slate-400">{newPerms.length} selected</span>
+                    <span className="text-slate-400">{pageCount(newPerms)} {pageCount(newPerms) === 1 ? 'page' : 'pages'}</span>
                     {(['cashier', 'manager'] as ConfigRole[]).map((level) => (
                       <button key={level} type="button" className="font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
                         onClick={() => { setNewPerms([...(localPerms[level] ?? [])]); setNewError(''); }}>
@@ -486,7 +451,7 @@ export default function RolePermissionsSection() {
                   compact
                   level="manager"
                   perms={newPerms}
-                  onToggle={(key) => { setNewPerms((prev) => prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]); setNewError(''); }}
+                  onChange={(changes) => { setNewPerms((prev) => applyToList(prev, changes)); setNewError(''); }}
                 />
                 {newPerms.length > 0 && <p className="text-xs text-slate-400 mt-2">{LEVEL_NOTE[levelFor(newPerms)]}</p>}
               </fieldset>

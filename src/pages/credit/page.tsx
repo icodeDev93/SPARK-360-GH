@@ -75,7 +75,8 @@ function dueBadge(iso: string, dueDays: number): { label: string; cls: string } 
 export default function CreditPage() {
   const { invoices, creditPayments, recordCreditPayment, processReturn, deleteInvoice } = useSalesLog();
   const { customers } = useCustomers();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
   const { activeBusiness } = useBusiness();
   const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const { showFeedback } = useFeedbackModal();
@@ -107,7 +108,9 @@ export default function CreditPage() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
-  const canDeleteCreditInvoice = currentUser?.role === 'owner' || currentUser?.role === 'manager';
+  // Returns and deleting need Refunds & returns; without it, staff ask from Sales History.
+  const canVoid = hasPermission('void-sales');
+  const canDeleteCreditInvoice = (currentUser?.role === 'owner' || currentUser?.role === 'manager') && canVoid;
 
   useEffect(() => { setPage(1); }, [searchQuery, startDate, endDate, sortBy, sortDir]);
 
@@ -294,6 +297,7 @@ export default function CreditPage() {
         <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="Start date" />
         <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="End date" />
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          {canExport && (<>
           <button onClick={() => exportCreditInvoices('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
             <i className="ri-file-excel-2-line text-base"></i>
             Export to CSV
@@ -302,6 +306,7 @@ export default function CreditPage() {
             <i className="ri-file-pdf-2-line text-base"></i>
             Export to PDF
           </button>
+          </>)}
         </div>
       </div>
 
@@ -448,7 +453,7 @@ export default function CreditPage() {
                           actions={[
                             { label: 'View invoice details', icon: 'ri-eye-line', onClick: () => setSelectedInvoice(inv) },
                             { label: 'Print invoice', icon: 'ri-printer-line', onClick: () => setPrintInvoice(inv) },
-                            { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
+                            canVoid && { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
                             { label: 'Mark as paid', icon: 'ri-checkbox-circle-line', onClick: () => openPaymentModal(inv) },
                             canDeleteCreditInvoice && { label: 'Delete credit invoice', icon: 'ri-delete-bin-line', danger: true, onClick: () => { setDeleteError(''); setDeleteTarget(inv); } },
                           ]}

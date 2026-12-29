@@ -63,7 +63,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   const [processingSale, setProcessingSale] = useState(false);
   const [saleError, setSaleError] = useState('');
   // Delivery: offered once the business has switched deliveries on and the person may record them.
-  const canDeliver = activeBusiness?.offersDelivery === true && hasPermission('deliveries');
+  const canDeliver = activeBusiness?.offersDelivery === true && hasPermission('deliveries.edit');
   const [isDelivery, setIsDelivery] = useState(false);
   const [deliveryDraft, setDeliveryDraft] = useState<DeliveryInput | null>(null);
   const [deliverySaving, setDeliverySaving] = useState(false);

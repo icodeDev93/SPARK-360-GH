@@ -5,6 +5,7 @@ import { sanitizeUrl } from '@/lib/sanitize';
 import { isNetworkError } from '@/lib/localCache';
 import { getStoredActiveBusinessId, setStoredActiveBusinessId } from '@/lib/businessScope';
 import { reportAppError, friendlyErrorMessage } from '@/lib/appErrors';
+import { setExportAllowed } from '@/lib/exportAccess';
 
 export type UserRole = 'cashier' | 'manager' | 'owner';
 
@@ -32,16 +33,25 @@ const ADMIN_PERMISSIONS = [
   'dashboard', 'pos', 'kitchen', 'deliveries', 'sales-history', 'customers', 'credit',
   'purchases', 'inventory', 'expenses', 'bank-deposit',
   'stock-transfer', 'reports', 'payroll', 'settings', 'users', 'logs',
+  'inventory.edit', 'inventory.delete', 'customers.edit', 'customers.delete',
+  'expenses.edit', 'expenses.delete', 'purchases.edit', 'purchases.delete',
+  'deliveries.edit', 'deliveries.delete',
+  'export', 'void-sales', 'approve',
 ];
 
-/** Permissions attendants (cashiers) can never have, even if granted to them by mistake. */
-export const NEVER_FOR_CASHIER = ['payroll'];
+/** Permissions attendants (cashiers) can never have, even if granted to them by mistake. Mirrors has_business_permission_key(). */
+export const NEVER_FOR_CASHIER = [
+  'payroll', 'inventory.edit', 'inventory.delete', 'customers.delete',
+  'expenses.edit', 'expenses.delete', 'purchases.edit', 'purchases.delete', 'deliveries.delete',
+];
 
 // Static fallback used while permissions load (and for display in users/page.tsx)
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   owner:   ADMIN_PERMISSIONS,
-  manager: ['dashboard', 'pos', 'kitchen', 'deliveries', 'sales-history', 'customers', 'credit', 'purchases', 'inventory', 'expenses', 'bank-deposit', 'stock-transfer', 'reports'],
-  cashier: ['pos', 'deliveries', 'sales-history', 'customers', 'credit'],
+  manager: ['dashboard', 'pos', 'kitchen', 'deliveries', 'sales-history', 'customers', 'credit', 'purchases', 'inventory', 'expenses', 'bank-deposit', 'stock-transfer', 'reports',
+    'inventory.edit', 'inventory.delete', 'customers.edit', 'customers.delete', 'expenses.edit', 'expenses.delete',
+    'purchases.edit', 'purchases.delete', 'deliveries.edit', 'deliveries.delete', 'export', 'void-sales', 'approve'],
+  cashier: ['pos', 'deliveries', 'deliveries.edit', 'sales-history', 'customers', 'customers.edit', 'credit', 'inventory'],
 };
 
 export const ROLE_LABELS: Record<UserRole, { label: string; color: string; bg: string }> = {
@@ -422,6 +432,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const hasPermission = (permission: string): boolean => {
+    // An access level ('inventory.edit') only counts while the page itself is allowed.
+    const dot = permission.indexOf('.');
+    if (dot > 0 && !hasPermissionKey(permission.slice(0, dot))) return false;
+    return hasPermissionKey(permission);
+  };
+
+  const hasPermissionKey = (permission: string): boolean => {
     if (!currentUser) return false;
     if (currentUser.role === 'owner') return true;
     if (currentUser.role === 'cashier' && NEVER_FOR_CASHIER.includes(permission)) return false;
@@ -431,6 +448,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (currentUser.customRole) return currentUser.customRole.permissions.includes(permission);
     return rolePermissions[currentUser.role as 'manager' | 'cashier']?.includes(permission) ?? false;
   };
+
+  // Export helpers outside React check this before downloading or printing data.
+  const canExport = hasPermission('export');
+  useEffect(() => { setExportAllowed(canExport); }, [canExport]);
 
   return createElement(
     AuthContext.Provider,

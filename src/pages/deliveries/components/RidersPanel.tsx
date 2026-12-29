@@ -18,13 +18,16 @@ const localDay = (iso: string | Date) => {
 interface Props {
   deliveries: DeliveryRecord[];
   readOnly: boolean;
+  /** Deliveries access level: Add & edit or Full. */
+  canEdit: boolean;
+  /** Full access only. */
+  canDelete: boolean;
 }
 
 /** The business's own riders and the outside services it uses, picked from a list when sending out. */
-export default function RidersPanel({ deliveries, readOnly }: Props) {
+export default function RidersPanel({ deliveries, readOnly, canEdit, canDelete }: Props) {
   const { riders, loading, addRider, updateRider, deleteRider } = useDeliveryRiders();
   const { currentUser } = useAuth();
-  const canDelete = currentUser?.role === 'owner' || currentUser?.role === 'manager';
 
   const [editing, setEditing] = useState<DeliveryRider | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -126,13 +129,13 @@ export default function RidersPanel({ deliveries, readOnly }: Props) {
               Show inactive ({inactiveCount})
             </label>
           )}
-          <button
+          {(readOnly || canEdit) && <button
             onClick={openNew}
             disabled={readOnly}
             className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white px-4 py-2.5 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap"
           >
             <i className="ri-user-add-line"></i>Add rider
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -183,7 +186,7 @@ export default function RidersPanel({ deliveries, readOnly }: Props) {
                   ))}
                 </div>
                 {r.notes && <p className="text-xs text-slate-500 mt-2 line-clamp-2">{r.notes}</p>}
-                {!readOnly && (
+                {canEdit && (
                   <div className="flex items-center justify-end mt-3 pt-3 border-t border-slate-100">
                     <RowActions
                       label={`Actions for ${r.name}`}

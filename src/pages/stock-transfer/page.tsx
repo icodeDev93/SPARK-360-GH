@@ -33,7 +33,8 @@ interface TransferRow {
 }
 
 export default function StockTransferPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
   const { businesses, activeBusinessId } = useBusiness();
   const { items } = useInventory();
   const { showFeedback } = useFeedbackModal();
@@ -289,6 +290,7 @@ export default function StockTransferPage() {
               <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none" title="Start date" />
               <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none" title="End date" />
               <div className="flex items-center gap-2">
+                {canExport && (<>
                 <button onClick={() => exportTransfers('csv')} className="flex items-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
                   <i className="ri-file-excel-2-line text-base"></i>
                   Export to CSV
@@ -297,6 +299,7 @@ export default function StockTransferPage() {
                   <i className="ri-file-pdf-2-line text-base"></i>
                   Export to PDF
                 </button>
+                </>)}
               </div>
             </div>
           </div>

@@ -143,7 +143,9 @@ export default function DeliveriesPage() {
   );
   const waitingForKitchen = (d: DeliveryRecord) => d.status === 'pending' && !!d.saleId && cookingSales.has(d.saleId);
 
-  const canDelete = currentUser?.role === 'owner' || currentUser?.role === 'manager';
+  // Access level: View only can look; Add & edit can record and update; Full can also delete.
+  const canEdit = !readOnly && hasPermission('deliveries.edit');
+  const canDelete = canEdit && hasPermission('deliveries.delete');
   const today = localDay(new Date());
 
   const todayDeliveries = deliveries.filter((d) => localDay(d.createdAt) === today);
@@ -216,7 +218,7 @@ export default function DeliveriesPage() {
   const sendOnWhatsapp = (d: DeliveryRecord) => {
     const message = deliveryMessage({ ...d, businessName: activeBusiness?.businessName });
     window.open(whatsappLink(d.riderPhone, message), '_blank', 'noopener,noreferrer');
-    if (readOnly) return;
+    if (!canEdit) return;
     void markWhatsappSent(d.deliveryId)
       .then((saved) => {
         log('edit', `Sent delivery ${ref(saved)} details to ${riderLabel(saved) || 'the rider'} on WhatsApp`);
@@ -350,7 +352,7 @@ export default function DeliveriesPage() {
           <h2 className="text-slate-800 font-bold text-xl">Deliveries</h2>
           <p className="text-slate-400 text-sm mt-0.5">Who delivered what, to whom, and when</p>
         </div>
-        {tab === 'deliveries' && (
+        {tab === 'deliveries' && (readOnly || canEdit) && (
           <button
             onClick={openNew}
             disabled={readOnly}
@@ -379,7 +381,7 @@ export default function DeliveriesPage() {
         ))}
       </div>
 
-      {tab === 'riders' && <RidersPanel deliveries={deliveries} readOnly={readOnly} />}
+      {tab === 'riders' && <RidersPanel deliveries={deliveries} readOnly={readOnly} canEdit={canEdit} canDelete={canDelete} />}
 
       {tab === 'deliveries' && (
         <>
@@ -429,12 +431,14 @@ export default function DeliveriesPage() {
         <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="From" />
         <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="To" />
         <div className="flex gap-2">
+          {hasPermission('export') && (<>
           <button onClick={() => exportList('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold cursor-pointer whitespace-nowrap">
             <i className="ri-file-excel-2-line text-base"></i>CSV
           </button>
           <button onClick={() => exportList('pdf')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold cursor-pointer whitespace-nowrap">
             <i className="ri-file-pdf-2-line text-base"></i>PDF
           </button>
+          </>)}
         </div>
       </div>
 
@@ -512,16 +516,16 @@ export default function DeliveriesPage() {
                           <RowActions
                             label={`Actions for delivery to ${d.customerName || d.address}`}
                             actions={[
-                              !readOnly && d.status === 'pending' && (waitingForKitchen(d)
+                              canEdit && d.status === 'pending' && (waitingForKitchen(d)
                                 ? { label: 'Send out (waiting for kitchen)', icon: 'ri-restaurant-line', disabled: true, onClick: () => {} }
                                 : { label: 'Send out', icon: 'ri-send-plane-line', disabled: busy, onClick: () => openSend(d) }),
                               (d.status === 'pending' || d.status === 'on_the_way') && hasRider(d) && !waitingForKitchen(d) && { label: `Send to ${d.riderName || d.deliveryService || 'rider'} on WhatsApp`, icon: 'ri-whatsapp-line', onClick: () => sendOnWhatsapp(d) },
                               (d.status === 'pending' || d.status === 'on_the_way') && !waitingForKitchen(d) && { label: 'Directions', icon: 'ri-direction-line', onClick: () => { window.open(directionsLink(d), '_blank', 'noopener,noreferrer'); } },
-                              !readOnly && d.status === 'on_the_way' && { label: 'Mark as delivered', icon: 'ri-check-line', disabled: busy, onClick: () => { void markDelivered(d); } },
-                              !readOnly && d.status === 'on_the_way' && { label: 'Not delivered', icon: 'ri-error-warning-line', disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); } },
-                              !readOnly && { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(d) },
-                              !readOnly && d.status === 'pending' && { label: 'Cancel delivery', icon: 'ri-close-line', danger: true, disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'cancelled' }); } },
-                              !readOnly && canDelete && { label: 'Delete', icon: 'ri-delete-bin-6-line', danger: true, onClick: () => setDeleteTarget(d) },
+                              canEdit && d.status === 'on_the_way' && { label: 'Mark as delivered', icon: 'ri-check-line', disabled: busy, onClick: () => { void markDelivered(d); } },
+                              canEdit && d.status === 'on_the_way' && { label: 'Not delivered', icon: 'ri-error-warning-line', disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'failed' }); } },
+                              canEdit && { label: 'Edit', icon: 'ri-pencil-line', onClick: () => openEdit(d) },
+                              canEdit && d.status === 'pending' && { label: 'Cancel delivery', icon: 'ri-close-line', danger: true, disabled: busy, onClick: () => { setReason(''); setReasonTarget({ delivery: d, status: 'cancelled' }); } },
+                              canDelete && { label: 'Delete', icon: 'ri-delete-bin-6-line', danger: true, onClick: () => setDeleteTarget(d) },
                             ]}
                           />
                         </div>

@@ -69,7 +69,11 @@ const GHS = (v: unknown) => `₵${Number(v).toFixed(2)}`;
 export default function InventoryPage() {
   const { items, categories, saveItem, deleteItem, addCategory, renameCategory, deleteCategory } = useInventory();
   const { suppliers } = useSuppliers();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
+  // Access level for this page: view only, add & edit, or full (with delete).
+  const canEdit = hasPermission('inventory.edit');
+  const canDelete = hasPermission('inventory.delete');
   const { showFeedback } = useFeedbackModal();
   const { activeBusiness } = useBusiness();
   const isRestaurant = activeBusiness?.businessType === 'restaurant';
@@ -330,6 +334,7 @@ export default function InventoryPage() {
               <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border border-slate-200 bg-white rounded-lg px-4 py-2.5 text-sm text-slate-700 outline-none min-w-0" title="End date" />
             </div>
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+              {canExport && (<>
               <button onClick={() => exportProducts('csv')} className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap">
                 <i className="ri-file-excel-2-line text-base"></i>
                 Export to CSV
@@ -338,14 +343,15 @@ export default function InventoryPage() {
                 <i className="ri-file-pdf-2-line text-base"></i>
                 Export to PDF
               </button>
+              </>)}
             </div>
-            <button
+            {canEdit && (<button
               onClick={() => { setEditItem(null); setDrawerOpen(true); }}
               className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
             >
               <i className="ri-add-line text-base"></i>
               Add New Item
-            </button>
+            </button>)}
           </div>
 
           {/* Stats */}
@@ -372,7 +378,7 @@ export default function InventoryPage() {
           <BulkActionBar
             selectedCount={selectedIds.length}
             onClear={() => setSelectedIds([])}
-            onDelete={() => setBulkDeleteOpen(true)}
+            onDelete={canDelete ? () => setBulkDeleteOpen(true) : undefined}
           />
           <div className="bg-white rounded-xl overflow-hidden border border-slate-100">
             <div className="overflow-x-auto">
@@ -510,8 +516,8 @@ export default function InventoryPage() {
                             <RowActions
                               label={`Actions for ${item.productName}`}
                               actions={[
-                                { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditItem(item); setDrawerOpen(true); } },
-                                { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteId(item.itemId) },
+                                canEdit && { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditItem(item); setDrawerOpen(true); } },
+                                canDelete && { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteId(item.itemId) },
                               ]}
                             />
                           </div>
@@ -541,13 +547,13 @@ export default function InventoryPage() {
               <h2 className="text-slate-800 font-bold text-lg">Item Categories</h2>
               <p className="text-slate-400 text-sm mt-0.5">Organise your inventory by category</p>
             </div>
-            <button
+            {canEdit && (<button
               onClick={() => setCatModal({ mode: 'add', value: '', original: '' })}
               className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
             >
               <i className="ri-add-line text-base"></i>
               Add Category
-            </button>
+            </button>)}
           </div>
 
           {categories.length === 0 ? (
@@ -557,13 +563,13 @@ export default function InventoryPage() {
               </div>
               <p className="text-slate-600 font-semibold">No categories yet</p>
               <p className="text-slate-400 text-sm">Add your first category to start organising inventory</p>
-              <button
+              {canEdit && (<button
                 onClick={() => setCatModal({ mode: 'add', value: '', original: '' })}
                 className="mt-2 flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
               >
                 <i className="ri-add-line text-base"></i>
                 Add Category
-              </button>
+              </button>)}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -584,8 +590,8 @@ export default function InventoryPage() {
                       <RowActions
                         label={`Actions for category ${cat}`}
                         actions={[
-                          { label: 'Rename', icon: 'ri-edit-line', onClick: () => setCatModal({ mode: 'edit', value: cat, original: cat }) },
-                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteCat(cat) },
+                          canEdit && { label: 'Rename', icon: 'ri-edit-line', onClick: () => setCatModal({ mode: 'edit', value: cat, original: cat }) },
+                          canDelete && { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteCat(cat) },
                         ]}
                       />
                     </div>
@@ -618,7 +624,7 @@ export default function InventoryPage() {
               })}
 
               {/* Add new card */}
-              <button
+              {canEdit && (<button
                 onClick={() => setCatModal({ mode: 'add', value: '', original: '' })}
                 className="bg-white rounded-xl border-2 border-dashed border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all p-5 flex flex-col items-center justify-center gap-2 cursor-pointer min-h-[140px]"
               >
@@ -626,7 +632,7 @@ export default function InventoryPage() {
                   <i className="ri-add-line text-slate-400 text-xl"></i>
                 </div>
                 <p className="text-slate-400 text-sm font-semibold">New Category</p>
-              </button>
+              </button>)}
             </div>
           )}
         </>

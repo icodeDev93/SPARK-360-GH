@@ -10,7 +10,7 @@ import { verifyAccessToken } from './tokens.js';
 const WATCHED = new Set(['bank_deposits', 'banks', 'business_role_permissions', 'business_custom_roles', 'credit_payments', 'customers',
   'expense_categories', 'expenses', 'inventory', 'inventory_categories', 'profiles', 'purchases', 'receipts',
   'sale_items', 'sales', 'suppliers', 'user_logs', 'deliveries', 'delivery_riders',
-  'kitchen_tickets', 'kitchen_ticket_items',
+  'kitchen_tickets', 'kitchen_ticket_items', 'approval_requests',
   'payroll_settings', 'payroll_employees', 'payroll_employee_items', 'payroll_runs', 'payroll_run_lines',
   'payroll_advances', 'payroll_advance_repayments',
   // In-app notifications (admin alerts, support replies): each goes only to the person it is for.

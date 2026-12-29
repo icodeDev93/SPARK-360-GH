@@ -1,7 +1,8 @@
 interface BulkActionBarProps {
   selectedCount: number;
   onClear: () => void;
-  onDelete: () => void;
+  /** Leave out when the person can't delete: the bar is then not shown. */
+  onDelete?: () => void;
   deleteLabel?: string;
 }
 
@@ -11,7 +12,7 @@ export default function BulkActionBar({
   onDelete,
   deleteLabel = 'Delete Selected',
 }: BulkActionBarProps) {
-  if (selectedCount <= 0) return null;
+  if (selectedCount <= 0 || !onDelete) return null;
 
   return (
     <div className="mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3">

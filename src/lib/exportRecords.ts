@@ -2,6 +2,7 @@ import { printHtml } from '@/lib/printDocument';
 import { downloadsAllowed } from '@/lib/readOnlyGate';
 import { getStoredActiveBusinessId } from '@/lib/businessScope';
 import { logActivity } from '@/lib/activityLog';
+import { exportPermitted } from '@/lib/exportAccess';
 
 export type ExportColumn<T> = {
   header: string;
@@ -132,6 +133,7 @@ function escapeHtml(value: unknown): string {
 }
 
 export function exportRowsCsv<T>({ title, filename, subtitle, columns, rows, totals }: ExportOptions<T>): void {
+  if (!exportPermitted()) return;
   if (!downloadsAllowed()) return;
   const business = getStoredExportBusinessDetails();
   const businessRows = [
@@ -175,6 +177,7 @@ function exportLabel(title: string | undefined, filename: string, subtitle?: str
 }
 
 export function exportRowsPdf<T>({ title, filename, subtitle, columns, rows, totals }: ExportOptions<T>): void {
+  if (!exportPermitted()) return;
   const generatedAt = new Date().toLocaleString('en-GH');
   const business = getStoredExportBusinessDetails();
   const contactLine = businessContactLine(business);

@@ -15,6 +15,9 @@ begin;
 alter table public.inventory
   add column if not exists send_to_kitchen boolean not null default false;
 
+-- One-off setup, not a customer's edit: the read-only billing guard is paused for this statement only
+-- (inside this transaction), so businesses whose subscription has lapsed are set up too.
+alter table public.inventory disable trigger billing_read_only;
 update public.inventory i
 set send_to_kitchen = true
 from public.businesses b
@@ -22,6 +25,7 @@ where b.id = i.business_id
   and b.business_type = 'restaurant'
   and i.item_kind = 'made'
   and i.send_to_kitchen = false;
+alter table public.inventory enable trigger billing_read_only;
 
 -- ── Tickets ──────────────────────────────────────────────────────────────────────────────────
 create table if not exists public.kitchen_tickets (
@@ -319,9 +323,12 @@ update public.role_permissions
 set permissions = array_append(permissions, 'kitchen')
 where role = 'manager' and not ('kitchen' = any(permissions));
 
+-- One-off default for every business, read-only ones included (guard paused for this statement only).
+alter table public.business_role_permissions disable trigger billing_read_only;
 update public.business_role_permissions
 set permissions = array_append(permissions, 'kitchen')
 where role = 'manager' and not ('kitchen' = any(permissions));
+alter table public.business_role_permissions enable trigger billing_read_only;
 
 -- Kitchen work is counter-level: a role with only kitchen (and counter) access stays at attendant level.
 create or replace function public.custom_role_level(p_permissions text[])

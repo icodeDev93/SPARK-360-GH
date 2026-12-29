@@ -7,6 +7,7 @@ import { saveLocalCollection } from '@/lib/localCache';
 import { reportAppError } from '@/lib/appErrors';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { printHtml } from '@/lib/printDocument';
+import { exportPermitted } from '@/lib/exportAccess';
 import { downloadsAllowed } from '@/lib/readOnlyGate';
 
 interface LogRow {
@@ -102,6 +103,7 @@ function escapeCsv(value: unknown) {
 }
 
 function exportToCsv(rows: LogRow[], dateFrom: string, dateTo: string, businessName?: string) {
+  if (!exportPermitted()) return;
   const headers = ['Date', 'Time (Ghana)', 'Device Time (if different)', 'User Name', 'User Role', 'Category', 'Action', 'Description', 'Changed Field', 'Previous Value', 'New Value'];
   const lines = rows.flatMap((log) => {
     const created = new Date(log.created_at);
@@ -172,6 +174,7 @@ function expandedLogRows(rows: LogRow[]) {
 }
 
 function printLogsPdf(rows: LogRow[], dateFrom: string, dateTo: string, businessName?: string) {
+  if (!exportPermitted()) return;
   const suffix = dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : dateTo ? `To ${dateTo}` : 'All dates';
   const reportRows = expandedLogRows(rows);
   const generatedAt = new Date().toLocaleString('en-GH', { timeZone: 'Africa/Accra',
@@ -280,7 +283,8 @@ const LOGS_PER_PAGE = 25;
 
 export default function LogsPage() {
   const { activeBusiness, activeBusinessId } = useBusiness();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
   // Only GeoStella platform administrators may delete entries (the database enforces this too).
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   useEffect(() => {
@@ -417,6 +421,7 @@ export default function LogsPage() {
           <p className="text-slate-400 text-sm mt-0.5">Full audit trail of all user actions</p>
         </div>
         <div className="flex items-center gap-3">
+          {canExport && (<>
           <button
             onClick={() => printLogsPdf(filtered, dateFrom, dateTo, activeBusiness?.businessName)}
             disabled={filtered.length === 0}
@@ -433,6 +438,7 @@ export default function LogsPage() {
             <i className="ri-download-2-line text-base"></i>
             Export to CSV
           </button>
+          </>)}
           <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2">
             <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
             <span className="text-indigo-700 text-xs font-semibold">Live</span>

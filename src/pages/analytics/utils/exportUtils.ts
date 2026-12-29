@@ -2,6 +2,7 @@ import type { SaleRecord } from '@/hooks/useSalesLog';
 import type { ExpenseRecord, InventoryItem, InvoiceRecord } from '@/types/erp';
 import { inventoryItems } from '@/mocks/inventory';
 import { printHtml } from '@/lib/printDocument';
+import { exportPermitted } from '@/lib/exportAccess';
 import { logActivity } from '@/lib/activityLog';
 import { downloadsAllowed } from '@/lib/readOnlyGate';
 import { cleanExportText, type ExportBusinessDetails } from '@/lib/exportRecords';
@@ -67,6 +68,7 @@ function withBusinessCsvHeader(csv: string, business?: ExportBusinessDetails): s
 
 /** Downloads a CSV and records it in the Activity Log ("Exported Sales report (This month) as CSV, 42 rows"). */
 function downloadCSV(filename: string, csv: string, report: string, label: string, rowCount: number): void {
+  if (!exportPermitted()) return;
   if (!downloadsAllowed()) return;
   logActivity({ category: 'reports', action: 'export', description: `Exported ${report} (${label}) as CSV, ${rowCount} ${rowCount === 1 ? 'row' : 'rows'}` });
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
@@ -279,6 +281,7 @@ export function printAnalyticsPDF(
   business?: ExportBusinessDetails,
   invoiceRecords: InvoiceRecord[] = [],
 ): void {
+  if (!exportPermitted()) return;
   // ── Computed metrics ─────────────────────────────────────────────────────
   const completed = sales.filter((s) => s.status === 'completed');
   const completedInvoices = invoiceRecords.filter((inv) => inv.status === 'completed');

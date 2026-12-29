@@ -35,7 +35,10 @@ const SUPPLIER_FIELDS: Record<string, string> = {
 export default function SuppliersPage() {
   const { suppliers, orders, addSupplier, updateSupplier, deleteSupplier, addOrder, updateOrderStatus, getSupplierOrders } = useSuppliers();
   const { showFeedback } = useFeedbackModal();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  // Access level for this page: view only, add & edit, or full (with delete).
+  const canEdit = hasPermission('purchases.edit');
+  const canDelete = hasPermission('purchases.delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: Tab = searchParams.get('tab') === 'orders' ? 'orders' : 'suppliers';
   const setTab = (t: Tab) => setSearchParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n; }, { replace: true });
@@ -135,20 +138,20 @@ export default function SuppliersPage() {
           <p className="text-slate-400 text-sm mt-0.5">Manage your supplier relationships and track orders</p>
         </div>
         <div className="flex items-center gap-3">
-          <button
+          {canEdit && (<button
             onClick={() => { setDefaultSupplierId(undefined); setShowOrderForm(true); }}
             className="flex items-center gap-2 border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
           >
             <span className="w-4 h-4 flex items-center justify-center"><i className="ri-file-add-line text-base"></i></span>
             New Order
-          </button>
-          <button
+          </button>)}
+          {canEdit && (<button
             onClick={() => { setEditSupplier(null); setShowSupplierForm(true); }}
             className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap"
           >
             <span className="w-4 h-4 flex items-center justify-center"><i className="ri-add-line text-base"></i></span>
             Add Supplier
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -243,8 +246,8 @@ export default function SuppliersPage() {
                       <RowActions
                         label={`Actions for ${s.name}`}
                         actions={[
-                          { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditSupplier(s); setShowSupplierForm(true); } },
-                          { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(s.id) },
+                          canEdit && { label: 'Edit', icon: 'ri-edit-line', onClick: () => { setEditSupplier(s); setShowSupplierForm(true); } },
+                          canDelete && { label: 'Delete', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(s.id) },
                         ]}
                       />
                     </div>
@@ -377,7 +380,7 @@ export default function SuppliersPage() {
                           actions={[
                             { label: 'View order', icon: 'ri-eye-line', onClick: () => setOrderDetailTarget(o) },
                             { label: 'Print purchase order', icon: 'ri-printer-line', onClick: () => printPurchaseOrder(o) },
-                            o.status === 'Pending' && { label: 'Mark as received', icon: 'ri-checkbox-circle-line', onClick: () => updateOrderStatus(o.id, 'Received', 'Paid') },
+                            canEdit && o.status === 'Pending' && { label: 'Mark as received', icon: 'ri-checkbox-circle-line', onClick: () => updateOrderStatus(o.id, 'Received', 'Paid') },
                           ]}
                         />
                       </td>

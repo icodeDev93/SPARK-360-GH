@@ -245,7 +245,7 @@ export default function KitchenReadyAlerts() {
           readOnly={readOnly}
           delivery={openTicket.orderType === 'delivery' ? delivery : null}
           money={(n) => `${settings.currencySymbol}${n.toFixed(2)}`}
-          canDeliver={hasPermission('deliveries')}
+          canDeliver={hasPermission('deliveries.edit')}
           onClose={() => setOpenId(null)}
           onCollect={() => { void collect(openTicket); }}
           onAssign={() => { setDeliveryError(''); setAssigning(true); }}
@@ -383,7 +383,7 @@ function OrderCheck({
                 <p className="text-indigo-800/80">No delivery details were recorded at the till. Add them when you choose the rider.</p>
               )}
               {!canDeliver && !alreadyOut && (
-                <p className="mt-1 text-xs text-indigo-700/80">You don't have access to deliveries. Ask someone who does to choose the rider before you hand it over.</p>
+                <p className="mt-1 text-xs text-indigo-700/80">Your role can't choose riders. Ask someone who can to choose the rider before you hand it over.</p>
               )}
             </div>
           )}

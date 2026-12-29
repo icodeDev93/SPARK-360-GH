@@ -4,6 +4,8 @@ import AppLayout from '@/components/feature/AppLayout';
 import CreditPaymentHistory from '@/components/feature/CreditPaymentHistory';
 import { useSalesLog } from '@/hooks/useSalesLog';
 import { useAuth } from '@/hooks/useAuth';
+import { useApprovalRequests, type ApprovalRequest } from '@/hooks/useApprovalRequests';
+import ApprovalRequestsPanel from './components/ApprovalRequestsPanel';
 import type { InvoiceRecord, PaymentMethod } from '@/types/erp';
 import { writeLog } from '@/lib/activityLog';
 import Paginator from '@/components/ui/Paginator';
@@ -50,7 +52,18 @@ function fmt(n: number) {
 
 export default function SalesHistoryPage() {
   const { invoices, creditPayments, refund, deleteInvoice, recordCreditPayment, processReturn } = useSalesLog();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
+  const canExport = hasPermission('export');
+  // Refunds, returns and deleting sales. Without the right, staff send a request instead.
+  const canVoid = hasPermission('void-sales');
+  const canApprove = canVoid && hasPermission('approve');
+  // Deleting a sale is manager-level work in the database.
+  const canDeleteSales = canVoid && currentUser?.role !== 'cashier';
+  const { pending, requestApproval, cancel: cancelRequest } = useApprovalRequests({ name: 'sales-history-approvals' });
+  const pendingFor = (invoiceNo: string): ApprovalRequest | undefined => pending.find((r) => r.invoiceNo === invoiceNo);
+  const [requestReason, setRequestReason] = useState('');
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestError, setRequestError] = useState('');
   const { showFeedback } = useFeedbackModal();
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
   const [printReceiptInvoice, setPrintReceiptInvoice] = useState<InvoiceRecord | null>(null);
@@ -211,6 +224,39 @@ export default function SalesHistoryPage() {
     if (!paymentSubmitRef.current) setRecordingPayment(false);
   };
 
+  const resetRequest = () => { setRequestReason(''); setRequestError(''); setRequestBusy(false); };
+
+  /** Staff without Refunds & returns: send the refund or return for approval. */
+  const sendRequest = async (invoice: InvoiceRecord, kind: 'refund' | 'return', lines: { productCode: string; qty: number }[] = []) => {
+    if (requestBusy) return false;
+    if (!requestReason.trim()) { setRequestError('Say why, so the person approving knows what happened.'); return false; }
+    setRequestBusy(true);
+    setRequestError('');
+    const result = await requestApproval(invoice.invoiceNo, kind, requestReason.trim(), lines);
+    setRequestBusy(false);
+    if (!result.ok) { setRequestError(result.error); return false; }
+    if (currentUser) writeLog(currentUser, {
+      category: 'sales', action: 'create',
+      description: `Asked for approval to ${kind === 'refund' ? 'refund' : 'return items from'} sale ${invoice.receiptNo ?? invoice.invoiceNo} — ₵${result.request.amount.toFixed(2)}. Reason: ${result.request.reason}`,
+    });
+    showFeedback({
+      title: 'Sent for Approval',
+      message: `A manager or the owner will see your request on their screen. You'll be told when they answer.`,
+      buttonLabel: 'Continue',
+    });
+    setRequestReason('');
+    return true;
+  };
+
+  const withdrawRequest = async (request: ApprovalRequest) => {
+    const result = await cancelRequest(request.id);
+    if (!result.ok) { showFeedback({ title: 'Could Not Cancel', message: result.error, buttonLabel: 'OK' }); return; }
+    if (currentUser) writeLog(currentUser, {
+      category: 'sales', action: 'edit',
+      description: `Cancelled their ${request.kind === 'refund' ? 'refund' : 'return'} request for sale ${request.invoiceNo}`,
+    });
+  };
+
   return (
     <AppLayout>
       {/* Header */}
@@ -220,6 +266,14 @@ export default function SalesHistoryPage() {
           {isAttendant ? 'Your sales transactions for today' : 'All completed POS transactions'}
         </p>
       </div>
+
+      {canApprove && (
+        <ApprovalRequestsPanel
+          invoices={invoices}
+          refund={refund}
+          processReturn={processReturn}
+        />
+      )}
 
 
       {/* Summary Cards */}
@@ -264,6 +318,7 @@ export default function SalesHistoryPage() {
           title="End date"
         />
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          {canExport && (<>
           <button
             onClick={() => exportSalesHistory('csv')}
             className="flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
@@ -278,6 +333,7 @@ export default function SalesHistoryPage() {
             <i className="ri-file-pdf-2-line text-base"></i>
             Export to PDF
           </button>
+          </>)}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {(['all', 'completed', 'credit', 'refunded'] as StatusFilter[]).map((s) => (
@@ -312,7 +368,7 @@ export default function SalesHistoryPage() {
       <BulkActionBar
         selectedCount={selectedIds.length}
         onClear={() => setSelectedIds([])}
-        onDelete={() => setBulkDeleteOpen(true)}
+        onDelete={canDeleteSales ? () => setBulkDeleteOpen(true) : undefined}
       />
       <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
@@ -417,6 +473,15 @@ export default function SalesHistoryPage() {
                           } text-xs`}></i>
                           {inv.status === 'credit' ? 'Credit' : inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}
                         </span>
+                        {pendingFor(inv.invoiceNo) && (
+                          <span
+                            className="mt-1 flex w-fit items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                            title={`${pendingFor(inv.invoiceNo)?.requestedByName} asked: ${pendingFor(inv.invoiceNo)?.reason}`}
+                          >
+                            <i className="ri-time-line"></i>
+                            {pendingFor(inv.invoiceNo)?.kind === 'refund' ? 'Refund' : 'Return'} awaiting approval
+                          </span>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
                         <RowActions
@@ -424,10 +489,11 @@ export default function SalesHistoryPage() {
                           actions={[
                             { label: 'View details', icon: 'ri-eye-line', onClick: () => setSelectedInvoice(inv) },
                             inv.status === 'completed' && !!inv.receiptNo && { label: 'Print receipt', icon: 'ri-printer-line', onClick: () => setPrintReceiptInvoice(inv) },
-                            (inv.status === 'completed' || inv.status === 'credit') && { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
+                            !pendingFor(inv.invoiceNo) && (inv.status === 'completed' || inv.status === 'credit') && { label: canVoid ? 'Return items' : 'Ask to return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); resetRequest(); } },
                             inv.status === 'credit' && { label: 'Mark as paid', icon: 'ri-checkbox-circle-line', onClick: () => openPaymentModal(inv) },
-                            inv.status === 'completed' && { label: 'Mark as refunded', icon: 'ri-refund-2-line', onClick: () => setRefundTarget(inv.invoiceNo) },
-                            { label: 'Delete record', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(inv) },
+                            !pendingFor(inv.invoiceNo) && inv.status === 'completed' && { label: canVoid ? 'Mark as refunded' : 'Ask for a refund', icon: 'ri-refund-2-line', onClick: () => { setRefundTarget(inv.invoiceNo); resetRequest(); } },
+                            pendingFor(inv.invoiceNo)?.requestedBy === currentUser?.id && { label: 'Cancel my request', icon: 'ri-close-circle-line', onClick: () => { const r = pendingFor(inv.invoiceNo); if (r) void withdrawRequest(r); } },
+                            canDeleteSales && { label: 'Delete record', icon: 'ri-delete-bin-line', danger: true, onClick: () => setDeleteTarget(inv) },
                           ]}
                         />
                       </td>
@@ -766,7 +832,7 @@ export default function SalesHistoryPage() {
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-xl">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <div>
-                <h2 className="text-slate-800 font-bold text-base">Return Items</h2>
+                <h2 className="text-slate-800 font-bold text-base">{canVoid ? 'Return Items' : 'Ask to Return Items'}</h2>
                 <p className="text-indigo-600 text-xs font-bold font-mono mt-0.5">{returnInvoice.invoiceNo} — {returnInvoice.customerName}</p>
               </div>
               <button aria-label="Close" onClick={() => setReturnInvoice(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
@@ -804,9 +870,12 @@ export default function SalesHistoryPage() {
               })}
             </div>
             <div className="px-6 py-4 border-t border-slate-100">
+              {!canVoid && (
+                <RequestReason value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} />
+              )}
               <p className="text-slate-400 text-xs mb-3">
-                Returned items will be added back to inventory.
-                {returnInvoice.status === 'credit' && ' Customer\'s outstanding balance will be reduced.'}
+                {canVoid ? 'Returned items will be added back to inventory.' : 'A manager or the owner approves it, then the items go back into stock.'}
+                {canVoid && returnInvoice.status === 'credit' && ' Customer\'s outstanding balance will be reduced.'}
               </p>
               <div className="flex gap-3">
                 <button
@@ -821,6 +890,11 @@ export default function SalesHistoryPage() {
                       .filter(([, qty]) => qty > 0)
                       .map(([productId, returnQty]) => ({ productId, returnQty }));
                     if (returns.length === 0) { setReturnInvoice(null); return; }
+                    if (!canVoid) {
+                      const sent = await sendRequest(returnInvoice, 'return', returns.map((r) => ({ productCode: r.productId, qty: r.returnQty })));
+                      if (sent) { setReturnInvoice(null); setReturnQtys({}); }
+                      return;
+                    }
                     await processReturn(returnInvoice.invoiceNo, returns);
                     if (currentUser) writeLog(currentUser, {
                       category: 'sales', action: 'refund',
@@ -834,10 +908,10 @@ export default function SalesHistoryPage() {
                     setReturnInvoice(null);
                     setReturnQtys({});
                   }}
-                  disabled={Object.values(returnQtys).every((q) => q <= 0)}
+                  disabled={requestBusy || Object.values(returnQtys).every((q) => q <= 0)}
                   className="flex-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold cursor-pointer"
                 >
-                  Confirm Returns
+                  {canVoid ? 'Confirm Returns' : requestBusy ? 'Sending…' : 'Send for Approval'}
                 </button>
               </div>
             </div>
@@ -852,11 +926,14 @@ export default function SalesHistoryPage() {
             <div className="w-12 h-12 flex items-center justify-center bg-amber-100 rounded-xl mb-4">
               <i className="ri-refund-2-line text-amber-600 text-xl"></i>
             </div>
-            <h3 className="text-slate-800 font-bold text-base mb-2">Mark as Refunded?</h3>
+            <h3 className="text-slate-800 font-bold text-base mb-2">{canVoid ? 'Mark as Refunded?' : 'Ask for a Refund'}</h3>
             <p className="text-slate-500 text-sm mb-2 leading-relaxed">
-              Receipt <span className="font-bold text-indigo-600">{invoices.find((inv) => inv.invoiceNo === refundTarget)?.receiptNo ?? refundTarget}</span> will be marked as refunded.
+              Receipt <span className="font-bold text-indigo-600">{invoices.find((inv) => inv.invoiceNo === refundTarget)?.receiptNo ?? refundTarget}</span>
+              {canVoid ? ' will be marked as refunded.' : ' will be refunded once a manager or the owner approves.'}
             </p>
-            <p className="text-slate-400 text-xs mb-6">This action cannot be undone.</p>
+            {canVoid
+              ? <p className="text-slate-400 text-xs mb-6">This action cannot be undone.</p>
+              : <div className="mb-5"><RequestReason value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} /></div>}
             <div className="flex gap-3">
               <button
                 onClick={() => setRefundTarget(null)}
@@ -865,8 +942,13 @@ export default function SalesHistoryPage() {
                 Cancel
               </button>
               <button
-                onClick={() => {
+                disabled={requestBusy}
+                onClick={async () => {
                   const inv = invoices.find((i) => i.invoiceNo === refundTarget);
+                  if (!canVoid) {
+                    if (inv && await sendRequest(inv, 'refund')) setRefundTarget(null);
+                    return;
+                  }
                   refund(refundTarget);
                   if (currentUser && inv) writeLog(currentUser, {
                     category: 'sales', action: 'refund',
@@ -879,9 +961,9 @@ export default function SalesHistoryPage() {
                   });
                   setRefundTarget(null);
                 }}
-                className="flex-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold cursor-pointer"
+                className="flex-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
               >
-                Confirm Refund
+                {canVoid ? 'Confirm Refund' : requestBusy ? 'Sending…' : 'Send for Approval'}
               </button>
             </div>
           </div>
@@ -921,5 +1003,23 @@ export default function SalesHistoryPage() {
         />
       )}
     </AppLayout>
+  );
+}
+
+/** Why the refund or return is needed; shown to whoever approves it. */
+function RequestReason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error: string }) {
+  return (
+    <label className="block mb-3">
+      <span className="block text-xs font-semibold text-slate-600 mb-1">Reason <span className="font-normal text-slate-400">(the approver sees this)</span></span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={2}
+        maxLength={300}
+        placeholder="e.g. Customer brought it back unopened, wrong size"
+        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 resize-none"
+      />
+      {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
+    </label>
   );
 }
