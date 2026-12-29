@@ -140,6 +140,22 @@ export default function AccessEditor({ has, onChange, attendant, isRestaurant, r
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Extra rights</p>
         <div className={`grid grid-cols-1 sm:grid-cols-3 ${gap}`}>
           {EXTRA_PERMISSIONS.map((extra) => {
+            if (attendant && NEVER_FOR_CASHIER.includes(extra.key)) {
+              return (
+                <div key={extra.key} className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-100 bg-slate-50 select-none" title="Not available for attendants">
+                  <i className="ri-lock-line text-slate-300 mt-0.5"></i>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-400">
+                      <i className={`${extra.icon} text-sm`}></i>
+                      {extra.label}
+                    </span>
+                    <span className="block text-[11px] text-slate-400 mt-0.5 leading-snug">
+                      {extra.key === 'void-sales' ? 'Attendants always ask, with a reason, and a manager or the owner approves.' : 'Only managers and owners approve refunds and returns.'}
+                    </span>
+                  </span>
+                </div>
+              );
+            }
             const checked = has(extra.key);
             return (
               <button

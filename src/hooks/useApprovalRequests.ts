@@ -66,8 +66,9 @@ async function callRpc(fn: string, args: Record<string, unknown>, fallback: stri
  * Refund and return requests for the open business: the ones still waiting, and ones answered in
  * the last two days (so the person who asked sees the answer). The database only returns requests
  * the person may see: their own, or all of them for people who approve.
+ * With `history`, every request (newest first, up to 500) for the Requests tab.
  */
-export function useApprovalRequests({ enabled = true, name = 'approvals' }: { enabled?: boolean; name?: string } = {}) {
+export function useApprovalRequests({ enabled = true, name = 'approvals', history = false }: { enabled?: boolean; name?: string; history?: boolean } = {}) {
   const { activeBusinessId } = useBusiness();
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,15 +76,16 @@ export function useApprovalRequests({ enabled = true, name = 'approvals' }: { en
   const load = useCallback(async () => {
     if (!activeBusinessId || !enabled) { setRequests([]); setLoading(false); return; }
     const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    const { data } = await api.from('approval_requests')
+    let query = api.from('approval_requests')
       .select('*')
-      .eq('business_id', activeBusinessId)
-      .or(`status.eq.pending,decided_at.gte.${since}`)
+      .eq('business_id', activeBusinessId);
+    if (!history) query = query.or(`status.eq.pending,decided_at.gte.${since}`);
+    const { data } = await query
       .order('requested_at', { ascending: false })
-      .limit(200);
+      .limit(history ? 500 : 200);
     setRequests(((data ?? []) as Record<string, unknown>[]).map(toRequest));
     setLoading(false);
-  }, [activeBusinessId, enabled]);
+  }, [activeBusinessId, enabled, history]);
 
   useEffect(() => {
     void load();

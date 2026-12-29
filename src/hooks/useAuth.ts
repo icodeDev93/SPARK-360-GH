@@ -43,6 +43,7 @@ const ADMIN_PERMISSIONS = [
 export const NEVER_FOR_CASHIER = [
   'payroll', 'inventory.edit', 'inventory.delete', 'customers.delete',
   'expenses.edit', 'expenses.delete', 'purchases.edit', 'purchases.delete', 'deliveries.delete',
+  'void-sales', 'approve',
 ];
 
 // Static fallback used while permissions load (and for display in users/page.tsx)

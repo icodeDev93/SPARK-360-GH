@@ -83,7 +83,7 @@ export default function ApprovalAlerts() {
       {showWaiting && (
         <button
           type="button"
-          onClick={() => navigate('/sales-history')}
+          onClick={() => navigate('/sales-history?tab=requests')}
           className="flex items-center gap-3 rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-left shadow-lg cursor-pointer hover:bg-amber-50"
         >
           <span className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-full bg-amber-500 text-white">

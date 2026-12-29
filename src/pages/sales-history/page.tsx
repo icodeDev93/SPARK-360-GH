@@ -1,3 +1,4 @@
+import ReasonField, { REASON_MISSING } from '@/components/feature/ReasonField';
 import RowActions from '@/components/ui/RowActions';
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
@@ -5,7 +6,8 @@ import CreditPaymentHistory from '@/components/feature/CreditPaymentHistory';
 import { useSalesLog } from '@/hooks/useSalesLog';
 import { useAuth } from '@/hooks/useAuth';
 import { useApprovalRequests, type ApprovalRequest } from '@/hooks/useApprovalRequests';
-import ApprovalRequestsPanel from './components/ApprovalRequestsPanel';
+import RequestsTab from './components/RequestsTab';
+import { useSearchParams } from 'react-router-dom';
 import type { InvoiceRecord, PaymentMethod } from '@/types/erp';
 import { writeLog } from '@/lib/activityLog';
 import Paginator from '@/components/ui/Paginator';
@@ -60,6 +62,12 @@ export default function SalesHistoryPage() {
   // Deleting a sale is manager-level work in the database.
   const canDeleteSales = canVoid && currentUser?.role !== 'cashier';
   const { pending, requestApproval, cancel: cancelRequest } = useApprovalRequests({ name: 'sales-history-approvals' });
+  // Sales or Requests, kept in the address (?tab=requests) so alerts can link straight to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: 'sales' | 'requests' = searchParams.get('tab') === 'requests' ? 'requests' : 'sales';
+  const setTab = (next: 'sales' | 'requests') => setSearchParams(next === 'requests' ? { tab: 'requests' } : {}, { replace: true });
+  // Approvers count everyone's waiting requests; others count their own.
+  const waitingCount = canApprove ? pending.length : pending.filter((r) => r.requestedBy === currentUser?.id).length;
   const pendingFor = (invoiceNo: string): ApprovalRequest | undefined => pending.find((r) => r.invoiceNo === invoiceNo);
   const [requestReason, setRequestReason] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
@@ -267,12 +275,53 @@ export default function SalesHistoryPage() {
         </p>
       </div>
 
-      {canApprove && (
-        <ApprovalRequestsPanel
+      {/* Tabs */}
+      <div className="flex gap-1 mb-6 border-b border-slate-200">
+        {([
+          { key: 'sales', label: 'Sales', icon: 'ri-receipt-line' },
+          { key: 'requests', label: canApprove ? 'Refund & return requests' : 'My requests', icon: 'ri-chat-check-line' },
+        ] as const).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`flex items-center gap-2 px-4 py-2.5 -mb-px border-b-2 text-sm font-semibold cursor-pointer whitespace-nowrap ${
+              tab === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <i className={t.icon}></i>
+            {t.label}
+            {t.key === 'requests' && waitingCount > 0 && (
+              <span className="min-w-[1.25rem] px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none">{waitingCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'requests' && (
+        <RequestsTab
           invoices={invoices}
           refund={refund}
           processReturn={processReturn}
+          canApprove={canApprove}
+          onCancel={withdrawRequest}
         />
+      )}
+
+      {tab === 'sales' && (<>
+      {canApprove && waitingCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setTab('requests')}
+          className="w-full mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-left cursor-pointer hover:bg-amber-50"
+        >
+          <span className="w-8 h-8 flex items-center justify-center rounded-lg bg-amber-500 text-white flex-shrink-0"><i className="ri-time-line"></i></span>
+          <span className="text-sm text-slate-700 flex-1">
+            <span className="font-semibold">{waitingCount} {waitingCount === 1 ? 'request is' : 'requests are'} waiting for your approval.</span>
+            <span className="text-slate-500"> Open requests</span>
+          </span>
+          <i className="ri-arrow-right-line text-slate-400"></i>
+        </button>
       )}
 
 
@@ -512,6 +561,7 @@ export default function SalesHistoryPage() {
           onNext={() => setPage((p) => p + 1)}
         />
       </div>
+      </>)}
 
       {/* Sale Detail Modal */}
       {selectedInvoice && (
@@ -870,9 +920,7 @@ export default function SalesHistoryPage() {
               })}
             </div>
             <div className="px-6 py-4 border-t border-slate-100">
-              {!canVoid && (
-                <RequestReason value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} />
-              )}
+              <ReasonField forApprover={!canVoid} value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} />
               <p className="text-slate-400 text-xs mb-3">
                 {canVoid ? 'Returned items will be added back to inventory.' : 'A manager or the owner approves it, then the items go back into stock.'}
                 {canVoid && returnInvoice.status === 'credit' && ' Customer\'s outstanding balance will be reduced.'}
@@ -895,11 +943,14 @@ export default function SalesHistoryPage() {
                       if (sent) { setReturnInvoice(null); setReturnQtys({}); }
                       return;
                     }
+                    const reason = requestReason.trim();
+                    if (!reason) { setRequestError(REASON_MISSING); return; }
                     await processReturn(returnInvoice.invoiceNo, returns);
                     if (currentUser) writeLog(currentUser, {
                       category: 'sales', action: 'refund',
-                      description: `Processed return on ${returnInvoice.invoiceNo} for ${returnInvoice.customerName} — ${returns.length} item(s) returned`,
+                      description: `Processed return on ${returnInvoice.invoiceNo} for ${returnInvoice.customerName} — ${returns.length} item(s) returned. Reason: ${reason}`,
                     });
+                    setRequestReason('');
                     showFeedback({
                       title: 'Return Recorded',
                       message: `Return has been processed for ${returnInvoice.invoiceNo}.`,
@@ -931,9 +982,10 @@ export default function SalesHistoryPage() {
               Receipt <span className="font-bold text-indigo-600">{invoices.find((inv) => inv.invoiceNo === refundTarget)?.receiptNo ?? refundTarget}</span>
               {canVoid ? ' will be marked as refunded.' : ' will be refunded once a manager or the owner approves.'}
             </p>
-            {canVoid
-              ? <p className="text-slate-400 text-xs mb-6">This action cannot be undone.</p>
-              : <div className="mb-5"><RequestReason value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} /></div>}
+            <div className="mb-5">
+              <ReasonField forApprover={!canVoid} value={requestReason} onChange={(v) => { setRequestReason(v); setRequestError(''); }} error={requestError} />
+              {canVoid && <p className="text-slate-400 text-xs">This action cannot be undone.</p>}
+            </div>
             <div className="flex gap-3">
               <button
                 onClick={() => setRefundTarget(null)}
@@ -949,11 +1001,14 @@ export default function SalesHistoryPage() {
                     if (inv && await sendRequest(inv, 'refund')) setRefundTarget(null);
                     return;
                   }
+                  const reason = requestReason.trim();
+                  if (!reason) { setRequestError(REASON_MISSING); return; }
                   refund(refundTarget);
                   if (currentUser && inv) writeLog(currentUser, {
                     category: 'sales', action: 'refund',
-                    description: `Refunded sale ${inv.receiptNo ?? inv.invoiceNo} for ${inv.customerName} — ₵${inv.netSales.toFixed(2)} (${inv.paymentMethod})`,
+                    description: `Refunded sale ${inv.receiptNo ?? inv.invoiceNo} for ${inv.customerName} — ₵${inv.netSales.toFixed(2)} (${inv.paymentMethod}). Reason: ${reason}`,
                   });
+                  setRequestReason('');
                   showFeedback({
                     title: 'Sale Refunded',
                     message: `${inv?.invoiceNo ?? 'The sale'} has been marked as refunded.`,
@@ -1003,23 +1058,5 @@ export default function SalesHistoryPage() {
         />
       )}
     </AppLayout>
-  );
-}
-
-/** Why the refund or return is needed; shown to whoever approves it. */
-function RequestReason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error: string }) {
-  return (
-    <label className="block mb-3">
-      <span className="block text-xs font-semibold text-slate-600 mb-1">Reason <span className="font-normal text-slate-400">(the approver sees this)</span></span>
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        rows={2}
-        maxLength={300}
-        placeholder="e.g. Customer brought it back unopened, wrong size"
-        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 resize-none"
-      />
-      {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
-    </label>
   );
 }

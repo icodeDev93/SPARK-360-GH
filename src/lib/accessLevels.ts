@@ -19,8 +19,8 @@ export const ACCESS_LEVELS: { level: AccessLevel; label: string; hint: string }[
 /** Rights that cut across pages. Approving a request carries it out, so 'approve' needs 'void-sales'. */
 export const EXTRA_PERMISSIONS = [
   { key: 'export',     label: 'Export & download', icon: 'ri-download-2-line',  desc: 'CSV and PDF files, and printed reports and lists' },
-  { key: 'void-sales', label: 'Refunds & returns', icon: 'ri-refund-2-line',    desc: 'Refund a sale, return items or delete a sale. Without this, they ask for approval.' },
-  { key: 'approve',    label: 'Approve requests',  icon: 'ri-checkbox-multiple-line', desc: 'Answer refund and return requests from staff. Comes with Refunds & returns.' },
+  { key: 'void-sales', label: 'Refunds & returns', icon: 'ri-refund-2-line',    desc: 'Refund a sale, return items or delete a sale, always with a reason. Managers and owners only: everyone else asks for approval.' },
+  { key: 'approve',    label: 'Approve refunds & returns',  icon: 'ri-checkbox-multiple-line', desc: 'Approve or decline refund and return requests from attendants. Comes with Refunds & returns.' },
 ] as const;
 
 /** The most an attendant-level role can have; the database never lets attendants change stock, expenses or purchases, or delete. */

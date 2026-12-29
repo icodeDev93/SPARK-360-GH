@@ -31,7 +31,7 @@ const ROLE_META: Record<ConfigRole, { label: string; color: string; bg: string; 
 };
 
 /** Counter work only: such a role works like an attendant (one shop, can't delete records). Mirrors custom_role_level() in the database. */
-const COUNTER_ONLY = ['pos', 'deliveries', 'deliveries.edit', 'sales-history', 'customers', 'customers.edit', 'credit', 'dashboard', 'kitchen', 'export', 'void-sales', 'approve'];
+const COUNTER_ONLY = ['pos', 'deliveries', 'deliveries.edit', 'sales-history', 'customers', 'customers.edit', 'credit', 'dashboard', 'kitchen', 'export'];
 const levelFor = (perms: string[]): ConfigRole => perms.every((p) => COUNTER_ONLY.includes(p)) ? 'cashier' : 'manager';
 const LEVEL_NOTE: Record<ConfigRole, string> = {
   cashier: 'Counter role: people with it work in one shop only and can’t delete records.',

@@ -1,3 +1,4 @@
+import ReasonField, { REASON_MISSING } from '@/components/feature/ReasonField';
 import RowActions from '@/components/ui/RowActions';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
@@ -101,6 +102,8 @@ export default function CreditPage() {
   const [paymentReceipt, setPaymentReceipt] = useState<CreditPaymentReceipt | null>(null);
   const [returnInvoice, setReturnInvoice] = useState<InvoiceRecord | null>(null);
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
+  const [returnReason, setReturnReason] = useState('');
+  const [returnReasonError, setReturnReasonError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRecord | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [deletingInvoice, setDeletingInvoice] = useState(false);
@@ -453,7 +456,7 @@ export default function CreditPage() {
                           actions={[
                             { label: 'View invoice details', icon: 'ri-eye-line', onClick: () => setSelectedInvoice(inv) },
                             { label: 'Print invoice', icon: 'ri-printer-line', onClick: () => setPrintInvoice(inv) },
-                            canVoid && { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); } },
+                            canVoid && { label: 'Return items', icon: 'ri-arrow-go-back-line', onClick: () => { setReturnInvoice(inv); setReturnQtys({}); setReturnReason(''); setReturnReasonError(''); } },
                             { label: 'Mark as paid', icon: 'ri-checkbox-circle-line', onClick: () => openPaymentModal(inv) },
                             canDeleteCreditInvoice && { label: 'Delete credit invoice', icon: 'ri-delete-bin-line', danger: true, onClick: () => { setDeleteError(''); setDeleteTarget(inv); } },
                           ]}
@@ -727,6 +730,7 @@ export default function CreditPage() {
               })}
             </div>
             <div className="px-6 py-4 border-t border-slate-100">
+              <ReasonField forApprover={false} value={returnReason} onChange={(v) => { setReturnReason(v); setReturnReasonError(''); }} error={returnReasonError} />
               <p className="text-slate-400 text-xs mb-3">
                 Returned items will be restored to inventory. Customer's outstanding balance will be reduced by the returned value.
               </p>
@@ -740,10 +744,12 @@ export default function CreditPage() {
                       .filter(([, qty]) => qty > 0)
                       .map(([productId, returnQty]) => ({ productId, returnQty }));
                     if (returns.length === 0) { setReturnInvoice(null); return; }
+                    const reason = returnReason.trim();
+                    if (!reason) { setReturnReasonError(REASON_MISSING); return; }
                     await processReturn(returnInvoice.invoiceNo, returns);
                     if (currentUser) writeLog(currentUser, {
                       category: 'credit', action: 'refund',
-                      description: `Return processed on ${returnInvoice.invoiceNo} for ${returnInvoice.customerName} — ${returns.length} item(s)`,
+                      description: `Return processed on ${returnInvoice.invoiceNo} for ${returnInvoice.customerName} — ${returns.length} item(s). Reason: ${reason}`,
                     });
                     showFeedback({
                       title: 'Return Recorded',
