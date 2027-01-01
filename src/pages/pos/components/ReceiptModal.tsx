@@ -31,6 +31,8 @@ interface ReceiptModalProps {
   newSaleLabel?: string;
   /** Restaurants: the kitchen order number, called out when the food is ready. */
   orderNo?: number | null;
+  /** When the sale was made (a reprint shows this, not today's date). Defaults to now. */
+  saleTime?: string;
 }
 
 const paymentLabels: Record<string, string> = {
@@ -62,13 +64,15 @@ export default function ReceiptModal({
   newSaleLabel,
   reprint = false,
   orderNo = null,
+  saleTime,
 }: ReceiptModalProps) {
   const { settings } = useSettings();
   const { activeBusiness } = useBusiness();
   const isRestaurant = activeBusiness?.businessType === 'restaurant';
   const startAgainLabel = newSaleLabel ?? (isRestaurant ? 'New Order' : 'New Sale');
   const receiptRef = useRef<HTMLDivElement>(null);
-  const now = new Date();
+  const saleDate = saleTime ? new Date(saleTime) : null;
+  const now = saleDate && !Number.isNaN(saleDate.getTime()) ? saleDate : new Date();
   const dateStr = now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   const businessLogo = settings.storeLogo || activeBusiness?.logoUrl || '';
@@ -76,33 +80,29 @@ export default function ReceiptModal({
   const storeAddress = settings.storeAddress || activeBusiness?.address || '';
   const storePhone = settings.storePhone || activeBusiness?.phone || '';
 
+  // Printed on 80mm thermal printers, which only print black dots: grey or coloured text comes out
+  // faint or disappears. So the printout is pure black, in the same style as the payment receipt.
+  // The receipt theme only changes the on-screen preview.
   const handlePrint = () => {
-    const headerBg  = settings.receiptTheme === 'classic' ? '#1e293b' : settings.receiptTheme === 'minimal' ? '#eef0f4' : '#2656de';
-    const headerTxt = settings.receiptTheme === 'minimal' ? '#1e293b' : '#ffffff';
-    const headerSub = settings.receiptTheme === 'minimal' ? '#646f85' : 'rgba(255,255,255,0.82)';
-    const totalColor = settings.receiptTheme === 'modern' ? '#2656de' : '#1e293b';
+    const money = (n: number) => `${settings.currencySymbol}${n.toFixed(2)}`;
 
     const itemsHtml = items.map((item) => `
-      <div style="display:flex;align-items:flex-start;margin-bottom:8px;font-size:11px;">
-        <div style="flex:1;padding-right:6px;">
-          <div style="font-weight:700;color:#1e293b;">${escapePrintHtml(item.name)}</div>
-          <div style="color:#96a0b2;font-size:10px;margin-top:1px;">${settings.currencySymbol}${item.price.toFixed(2)} each</div>
+      <div class="item">
+        <div class="item-main">
+          <span class="item-name">${escapePrintHtml(item.name)}</span>
+          <span class="item-qty">x${item.qty}</span>
+          <span class="item-amount">${money(item.price * item.qty)}</span>
         </div>
-        <div style="width:36px;text-align:center;color:#485468;">x${item.qty}</div>
-        <div style="width:76px;text-align:right;font-weight:700;color:#1e293b;">${settings.currencySymbol}${(item.price * item.qty).toFixed(2)}</div>
+        <div class="item-each">${money(item.price)} each</div>
       </div>`).join('');
 
     const taxHtml = settings.receiptShowTax && settings.taxEnabled
-      ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#646f85;margin-bottom:5px;">
-           <span>${escapePrintHtml(settings.taxLabel)} (${settings.taxRate}%)</span>
-           <span>${settings.currencySymbol}${tax.toFixed(2)}</span>
-         </div>` : '';
+      ? `<div class="summary-row"><span>${escapePrintHtml(settings.taxLabel)} (${settings.taxRate}%)</span><span>${money(tax)}</span></div>`
+      : '';
 
     const discountHtml = discount > 0
-      ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#059669;margin-bottom:5px;">
-           <span>Discount (${discount}%)</span>
-           <span>-${settings.currencySymbol}${discountAmt.toFixed(2)}</span>
-         </div>` : '';
+      ? `<div class="summary-row"><span>Discount (${discount}%)</span><span>-${money(discountAmt)}</span></div>`
+      : '';
 
     const barcodeHtml = settings.receiptShowBarcode ? (() => {
       // seed bar widths from receipt number characters for unique-per-receipt pattern
@@ -113,105 +113,97 @@ export default function ReceiptModal({
       let x = 0;
       const rects = widths.map((w, i) => {
         const rect = i % 2 === 0
-          ? `<rect x="${x}" y="0" width="${w * 2}" height="40" fill="#1e293b"/>`
+          ? `<rect x="${x}" y="0" width="${w * 2}" height="40" fill="#000"/>`
           : '';
         x += w * 2 + 2;
         return rect;
       }).join('');
-      const svgW = x;
-      const svg = `<svg width="${svgW}" height="40" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;">${rects}</svg>`;
-      return `<div style="border-top:1px dashed #e2e5eb;padding:10px 14px;text-align:center;">
-                ${svg}
-                <div style="font-size:10px;color:#96a0b2;letter-spacing:3px;margin-top:5px;">${receiptNo}</div>
-              </div>`;
+      const svg = `<svg width="${x}" height="40" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto;">${rects}</svg>`;
+      return `<div class="barcode">${svg}<div class="barcode-no">${escapePrintHtml(receiptNo)}</div></div>`;
     })() : '';
 
-    const footerHtml = settings.receiptFooter
-      ? `<div style="border-top:1px dashed #e2e5eb;padding:8px 14px 14px;text-align:center;">
-           <p style="font-size:10px;color:#96a0b2;line-height:1.6;font-style:italic;">${escapePrintHtml(settings.receiptFooter)}</p>
-         </div>` : '';
-
-    const logoHtml = businessLogo
-      ? `<img src="${escapePrintHtml(businessLogo)}" alt="${escapePrintHtml(storeName)} logo" style="width:44px;height:44px;object-fit:contain;background:#fff;border-radius:9px;display:block;margin:0 auto 8px;padding:4px;"/>`
-      : settings.receiptShowLogo
-        ? `<div style="width:38px;height:38px;background:rgba(255,255,255,0.2);border-radius:9px;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-size:10px;font-weight:800;color:#fff;">LOGO</div>`
-        : '';
+    const meta: [string, string][] = [
+      ['Receipt No.', receiptNo],
+      ...(customerName ? [['Customer', customerName] as [string, string]] : []),
+      ['Date', dateStr],
+      ['Time', timeStr],
+      ['Payment', paymentLabels[paymentMethod] ?? paymentMethod],
+    ];
 
     printHtml(`<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Receipt ${receiptNo}</title>
+  <title>Receipt ${escapePrintHtml(receiptNo)}</title>
   <style>
     @page { size: 80mm auto; margin: 0; }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 80mm; font-family: 'Courier New', Consolas, Monaco, monospace; font-size: 10pt; background: #fff; color: #1e293b; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 80mm; background: #fff; color: #000; }
+    body { font-family: 'Courier New', Courier, monospace; font-size: 10pt; font-weight: 700; }
+    .receipt { width: 72mm; margin: 0 auto; padding: 2mm 0 4mm; }
+    .header { text-align: center; }
+    .logo { width: 12mm; height: 12mm; object-fit: contain; display: block; margin: 0 auto 2mm; }
+    .store-name { font-size: 12pt; font-weight: 700; line-height: 1.2; }
+    .store-detail { font-size: 8pt; line-height: 1.35; }
+    .title { margin-top: 2mm; font-size: 10pt; font-weight: 700; }
+    .rule { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
+    .order { text-align: center; }
+    .order .label { font-size: 9pt; font-weight: 700; letter-spacing: 1mm; }
+    .order .no { font-size: 24pt; font-weight: 700; line-height: 1.1; }
+    .meta-row, .summary-row { display: flex; justify-content: space-between; gap: 3mm; margin-bottom: 1.2mm; }
+    .meta-row { font-size: 8pt; }
+    .meta-row span:last-child, .summary-row span:last-child { text-align: right; font-weight: 700; }
+    .summary-row { font-size: 10pt; }
+    .items-head { display: flex; font-size: 8pt; font-weight: 700; padding-bottom: 1mm; border-bottom: 1px solid #000; margin-bottom: 1.5mm; }
+    .items-head span:first-child { flex: 1; }
+    .items-head span:nth-child(2), .item-qty { width: 9mm; text-align: center; }
+    .items-head span:last-child, .item-amount { width: 20mm; text-align: right; }
+    .item { margin-bottom: 1.8mm; }
+    .item-main { display: flex; align-items: flex-start; font-size: 9pt; }
+    .item-name { flex: 1; font-weight: 700; padding-right: 1mm; }
+    .item-qty { font-weight: 700; }
+    .item-amount { font-weight: 700; }
+    .item-each { font-size: 8pt; }
+    .total { display: flex; justify-content: space-between; align-items: center; gap: 3mm; margin: 2mm 0 0; padding: 2mm; border: 2px solid #000; font-size: 16pt; font-weight: 700; line-height: 1.1; }
+    .total .label { font-size: 11pt; }
+    .barcode { margin-top: 3mm; text-align: center; }
+    .barcode-no { font-size: 8pt; letter-spacing: 1mm; margin-top: 1mm; }
+    .thank-you { margin-top: 3mm; font-size: 9pt; font-weight: 700; text-align: center; }
+    .footer { margin-top: 1.5mm; font-size: 8pt; line-height: 1.35; text-align: center; }
   </style>
 </head>
 <body>
-  <!-- Header -->
-  <div style="background:${headerBg};color:${headerTxt};text-align:center;padding:18px 14px 14px;">
-    ${logoHtml}
-    <div style="font-size:15px;font-weight:800;margin-bottom:3px;">${escapePrintHtml(storeName)}</div>
-    <div style="font-size:10px;color:${headerSub};line-height:1.6;">${escapePrintHtml(storeAddress)}</div>
-    ${storePhone ? `<div style="font-size:10px;color:${headerSub};">${escapePrintHtml(storePhone)}</div>` : ''}
-  </div>
-
-  ${orderNo ? `<div style="padding:8px 14px;border-top:1px dashed #e2e5eb;text-align:center;">
-    <div style="font-size:10px;color:#646f85;letter-spacing:2px;">ORDER</div>
-    <div style="font-size:26px;font-weight:900;color:#1e293b;line-height:1.1;">#${orderNo}</div>
-  </div>` : ''}
-  <!-- Meta -->
-  <div style="padding:10px 14px;border-top:1px dashed #e2e5eb;">
-    <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#646f85;">Receipt No.</span>
-      <span style="font-weight:700;color:#1e293b;">${escapePrintHtml(receiptNo)}</span>
-    </div>
-    ${customerName ? `<div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#646f85;">Customer</span>
-      <span style="color:#1e293b;font-weight:500;">${escapePrintHtml(customerName)}</span>
-    </div>` : ''}
-    <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#646f85;">Date</span>
-      <span style="color:#1e293b;">${dateStr}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;">
-      <span style="color:#646f85;">Time</span>
-      <span style="color:#1e293b;">${timeStr}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;font-size:11px;">
-      <span style="color:#646f85;">Payment</span>
-      <span style="color:#1e293b;font-weight:500;">${escapePrintHtml(paymentLabels[paymentMethod])}</span>
-    </div>
-  </div>
-
-  <!-- Items -->
-  <div style="padding:10px 14px;border-top:1px dashed #e2e5eb;">
-    <div style="display:flex;font-size:10px;font-weight:700;color:#96a0b2;text-transform:uppercase;letter-spacing:0.05em;padding-bottom:6px;border-bottom:1px solid #e2e5eb;margin-bottom:8px;">
-      <div style="flex:1;">Item</div>
-      <div style="width:36px;text-align:center;">Qty</div>
-      <div style="width:76px;text-align:right;">Amount</div>
-    </div>
-    ${itemsHtml}
-  </div>
-
-  <!-- Totals -->
-  <div style="background:#f7f8fa;padding:10px 14px;border-top:1px dashed #e2e5eb;">
-    <div style="display:flex;justify-content:space-between;font-size:11px;color:#646f85;margin-bottom:5px;">
-      <span>Subtotal</span>
-      <span>${settings.currencySymbol}${subtotal.toFixed(2)}</span>
-    </div>
-    ${taxHtml}
-    ${discountHtml}
-    <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid #cdd3dc;margin-top:3px;">
-      <span style="font-weight:800;font-size:13px;color:#1e293b;">TOTAL</span>
-      <span style="font-weight:800;font-size:15px;color:${totalColor};">${settings.currencySymbol}${grandTotal.toFixed(2)}</span>
-    </div>
-  </div>
-
-  ${barcodeHtml}
-  ${footerHtml}
-
+  <main class="receipt">
+    <header class="header">
+      ${businessLogo ? `<img class="logo" src="${escapePrintHtml(businessLogo)}" alt="${escapePrintHtml(storeName)} logo">` : ''}
+      <div class="store-name">${escapePrintHtml(storeName)}</div>
+      ${storeAddress ? `<div class="store-detail">${escapePrintHtml(storeAddress)}</div>` : ''}
+      ${storePhone ? `<div class="store-detail">${escapePrintHtml(storePhone)}</div>` : ''}
+      <div class="title">RECEIPT</div>
+    </header>
+    ${orderNo ? `<hr class="rule">
+    <div class="order"><div class="label">ORDER</div><div class="no">#${orderNo}</div></div>` : ''}
+    <hr class="rule">
+    <section>
+    ${meta.map(([label, value]) => `
+      <div class="meta-row"><span>${label}</span><span>${escapePrintHtml(value)}</span></div>`).join('')}
+    </section>
+    <hr class="rule">
+    <section>
+      <div class="items-head"><span>ITEM</span><span>QTY</span><span>AMOUNT</span></div>
+      ${itemsHtml}
+    </section>
+    <hr class="rule">
+    <section>
+      <div class="summary-row"><span>Subtotal</span><span>${money(subtotal)}</span></div>
+      ${taxHtml}
+      ${discountHtml}
+      <div class="total"><span class="label">TOTAL</span><span>${money(grandTotal)}</span></div>
+    </section>
+    ${barcodeHtml}
+    <p class="thank-you">Thank you!</p>
+    ${settings.receiptFooter ? `<p class="footer">${escapePrintHtml(settings.receiptFooter)}</p>` : ''}
+  </main>
 </body>
 </html>`, { title: `Receipt ${receiptNo}`, windowFeatures: 'width=420,height=800', autoClose: false, activity: `${reprint ? 'Reprinted' : 'Printed'} receipt ${receiptNo}`, reprint });
   };

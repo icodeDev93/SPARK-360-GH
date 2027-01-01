@@ -1051,6 +1051,7 @@ export default function SalesHistoryPage() {
           receiptNo={printReceiptInvoice.receiptNo}
           paymentMethod={printReceiptInvoice.paymentMethod}
           customerName={printReceiptInvoice.customerName}
+          saleTime={printReceiptInvoice.time || printReceiptInvoice.date}
           onClose={() => setPrintReceiptInvoice(null)}
           onNewSale={() => setPrintReceiptInvoice(null)}
           newSaleLabel="Close"

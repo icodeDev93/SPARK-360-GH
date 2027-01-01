@@ -68,7 +68,7 @@ export default function CreditPaymentReceiptModal({ receipt, onClose }: Props) {
     @page { size: 80mm auto; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 80mm; background: #fff; color: #000; }
-    body { font-family: 'Courier New', Courier, monospace; font-size: 10pt; }
+    body { font-family: 'Courier New', Courier, monospace; font-size: 10pt; font-weight: 700; }
     .receipt { width: 72mm; margin: 0 auto; padding: 2mm 0 4mm; }
     .header { text-align: center; }
     .logo { width: 12mm; height: 12mm; object-fit: contain; display: block; margin: 0 auto 2mm; }
