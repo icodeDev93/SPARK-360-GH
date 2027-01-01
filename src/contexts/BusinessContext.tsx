@@ -23,6 +23,13 @@ export interface BusinessRecord {
   businessType: BusinessType;
   /** Switched on in Settings: shows the Deliveries page and the till's delivery option. */
   offersDelivery: boolean;
+  /** Restaurants: switched on in Settings to use the kitchen screen and kitchen tickets. */
+  usesKitchen: boolean;
+}
+
+/** True when the open business is a restaurant that has switched the kitchen screen on. */
+export function usesKitchenScreen(business: Pick<BusinessRecord, 'businessType' | 'usesKitchen'> | null | undefined): boolean {
+  return business?.businessType === 'restaurant' && business.usesKitchen === true;
 }
 
 /** Restaurant / Food, or Shop / General business. Chosen when the business is added. */
@@ -50,6 +57,8 @@ interface BusinessContextValue {
   archiveBusiness: (businessId: string) => Promise<{ success: boolean; error?: string }>;
   /** Owner only: switch deliveries on or off for a business. */
   setBusinessDelivery: (businessId: string, enabled: boolean) => Promise<{ success: boolean; error?: string }>;
+  /** Owner only: switch the kitchen screen on or off for a restaurant. */
+  setBusinessKitchen: (businessId: string, enabled: boolean) => Promise<{ success: boolean; error?: string }>;
   /**
    * Whether this person may use the business list (and the "All businesses" way back): owners
    * always; staff only when they belong to 2 or more active businesses and are a manager in at least
@@ -84,6 +93,7 @@ type BusinessRow = {
   created_at: string;
   business_type?: string | null;
   offers_delivery?: boolean | null;
+  uses_kitchen?: boolean | null;
 };
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
@@ -104,6 +114,7 @@ const mapBusiness = (row: BusinessRow): BusinessRecord => ({
   createdAt: row.created_at,
   businessType: row.business_type === 'restaurant' ? 'restaurant' : 'general',
   offersDelivery: row.offers_delivery === true,
+  usesKitchen: row.uses_kitchen === true,
 });
 
 const cleanBusiness = (input: BusinessInput) => ({
@@ -346,6 +357,13 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     return { success: true };
   };
 
+  const setBusinessKitchen = async (businessId: string, enabled: boolean) => {
+    const { error } = await api.rpc('set_business_kitchen', { p_business: businessId, p_enabled: enabled });
+    if (error) return { success: false, error: error.message };
+    await refreshBusinesses(false);
+    return { success: true };
+  };
+
   // Roles are per business, so look at every membership rather than the open business's role.
   const [managerBusinessIds, setManagerBusinessIds] = useState<string[] | null>(null);
   const userId = currentUser?.id;
@@ -395,6 +413,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
         updateBusiness,
         archiveBusiness,
         setBusinessDelivery,
+        setBusinessKitchen,
         canChooseBusiness,
       }}
     >

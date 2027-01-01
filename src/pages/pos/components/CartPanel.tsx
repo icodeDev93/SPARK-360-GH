@@ -3,7 +3,7 @@ import { useSettings } from '@/hooks/useSettings';
 import { useSalesLog } from '@/hooks/useSalesLog';
 import { useAuth } from '@/hooks/useAuth';
 import { useCustomers } from '@/hooks/useCustomers';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { calcLineItem, generateReceiptNo } from '@/services/salesService';
 import type { DeliveryInput, DeliveryRecord, KitchenOrderType, PaymentMethod, SalePriceLevel } from '@/types/erp';
@@ -82,7 +82,9 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
   const [editingNote, setEditingNote] = useState<string | null>(null);
   const [kitchenOrderNo, setKitchenOrderNo] = useState<number | null>(null);
   const [kitchenWarning, setKitchenWarning] = useState('');
-  const sendsToKitchen = isRestaurant && items.some((item) => item.sendToKitchen);
+  // Only while the restaurant uses the kitchen screen (Settings > Kitchen).
+  const kitchenOn = usesKitchenScreen(activeBusiness);
+  const sendsToKitchen = kitchenOn && items.some((item) => item.sendToKitchen);
 
   const taxRate    = settings.taxEnabled ? settings.taxRate / 100 : 0;
   const subtotal   = items.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -399,7 +401,7 @@ export default function CartPanel({ items, onUpdateQty, onUpdatePriceLevel, onRe
                 <div className="flex-1 min-w-0">
                   <p className="text-slate-800 text-xs font-semibold truncate">{item.name}</p>
                   <p className="text-indigo-600 text-xs font-bold font-mono">{settings.currencySymbol}{item.price.toFixed(2)}</p>
-                  {isRestaurant && item.sendToKitchen && (
+                  {kitchenOn && item.sendToKitchen && (
                     editingNote === item.id ? (
                       <input
                         autoFocus

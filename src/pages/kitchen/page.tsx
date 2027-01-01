@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '@/components/feature/AppLayout';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
@@ -33,7 +33,8 @@ export default function KitchenPage() {
   const { settings } = useSettings();
   const money = (n: number) => `${settings.currencySymbol}${n.toFixed(2)}`;
   const isRestaurant = activeBusiness?.businessType === 'restaurant';
-  const { tickets, loading, setStatus, setItemDone } = useKitchenTickets({ enabled: isRestaurant });
+  const kitchenOn = usesKitchenScreen(activeBusiness);
+  const { tickets, loading, setStatus, setItemDone } = useKitchenTickets({ enabled: kitchenOn });
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [sound, setSound] = useState(soundEnabled);
@@ -118,6 +119,24 @@ export default function KitchenPage() {
           </div>
           <h2 className="text-slate-800 font-bold text-lg mb-1">The kitchen screen is for restaurants</h2>
           <p className="text-slate-500 text-sm">This business is set up as a shop.</p>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (activeBusiness && !kitchenOn) {
+    return (
+      <AppLayout>
+        <div className="max-w-lg mx-auto mt-10 bg-white border border-slate-100 rounded-2xl p-8 text-center">
+          <div className="w-14 h-14 mx-auto mb-4 flex items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <i className="ri-restaurant-line text-2xl"></i>
+          </div>
+          <h2 className="text-slate-800 font-bold text-lg mb-1">The kitchen screen is switched off</h2>
+          <p className="text-slate-500 text-sm">
+            {currentUser?.role === 'owner'
+              ? 'Switch on "Use the kitchen screen" in Settings > Kitchen to send orders to the kitchen.'
+              : 'Ask the owner to switch it on in Settings if you want orders sent to the kitchen.'}
+          </p>
         </div>
       </AppLayout>
     );

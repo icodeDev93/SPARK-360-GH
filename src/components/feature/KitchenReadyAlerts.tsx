@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import DeliveryFormModal from '@/pages/deliveries/components/DeliveryFormModal';
 import { EMPTY_DELIVERY, createDelivery, fetchDeliveryForSale, hasRider, riderLabel, saveDelivery } from '@/hooks/useDeliveries';
 import { useSettings } from '@/hooks/useSettings';
@@ -40,7 +40,7 @@ export default function KitchenReadyAlerts() {
   const { pathname } = useLocation();
   const { isCollapsed } = useSidebar();
   const [now, setNow] = useState(() => Date.now());
-  const enabled = activeBusiness?.businessType === 'restaurant' && hasPermission('pos') && !pathname.startsWith('/kitchen');
+  const enabled = usesKitchenScreen(activeBusiness) && hasPermission('pos') && !pathname.startsWith('/kitchen');
   const { tickets, loading, setStatus } = useKitchenTickets({ enabled });
   const [openId, setOpenId] = useState<string | null>(null);
   const [, setOpenedCount] = useState(openedOrders.size);

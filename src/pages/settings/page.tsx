@@ -9,17 +9,20 @@ import ReceiptSection from './components/ReceiptSection';
 import RolePermissionsSection from './components/RolePermissionsSection';
 import CreditSection from './components/CreditSection';
 import DeliveriesSection from './components/DeliveriesSection';
+import KitchenSection from './components/KitchenSection';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 
 // SMS Templates is hidden for now (its section component and saved templates are kept for later).
-type Tab = 'store' | 'tax' | 'receipt' | 'permissions' | 'credit' | 'deliveries';
+type Tab = 'store' | 'tax' | 'receipt' | 'permissions' | 'credit' | 'deliveries' | 'kitchen';
 
-const BASE_TABS: { key: Tab; label: string; icon: string; desc: string; adminOnly?: boolean }[] = [
+const BASE_TABS: { key: Tab; label: string; icon: string; desc: string; adminOnly?: boolean; restaurantOnly?: boolean }[] = [
   { key: 'store',       label: 'Store Info',        icon: 'ri-store-2-line',          desc: 'Name, address, contact' },
   { key: 'tax',         label: 'Tax & Rates',        icon: 'ri-percent-line',          desc: 'Tax rates and labels' },
   { key: 'receipt',     label: 'Receipt',            icon: 'ri-receipt-line',          desc: 'Layout and content' },
   { key: 'credit',      label: 'Credit & Invoices',  icon: 'ri-hand-coin-line',        desc: 'Payment terms & due days', adminOnly: true },
   { key: 'deliveries',  label: 'Deliveries',         icon: 'ri-e-bike-2-line',         desc: 'Orders taken to customers', adminOnly: true },
+  { key: 'kitchen',     label: 'Kitchen',            icon: 'ri-restaurant-line',       desc: 'Kitchen screen on or off', adminOnly: true, restaurantOnly: true },
   { key: 'permissions', label: 'Role Permissions',   icon: 'ri-shield-keyhole-line',   desc: 'Control access by role', adminOnly: true },
 ];
 
@@ -28,7 +31,11 @@ export default function SettingsPage() {
   const { currentUser } = useAuth();
   const { showFeedback } = useFeedbackModal();
   const isOwner = currentUser?.role === 'owner';
-  const tabs = isOwner ? BASE_TABS : BASE_TABS.filter((t) => !t.adminOnly);
+  const { activeBusiness } = useBusiness();
+  const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  const tabs = BASE_TABS
+    .filter((t) => isOwner || !t.adminOnly)
+    .filter((t) => isRestaurant || !t.restaurantOnly);
   // The open tab lives in the address (?tab=deliveries), so saving or refreshing never jumps back to Store Info.
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -143,6 +150,9 @@ export default function SettingsPage() {
               )}
               {activeTab === 'deliveries' && isOwner && (
                 <DeliveriesSection />
+              )}
+              {activeTab === 'kitchen' && isOwner && isRestaurant && (
+                <KitchenSection />
               )}
               {activeTab === 'permissions' && isOwner && (
                 <RolePermissionsSection />

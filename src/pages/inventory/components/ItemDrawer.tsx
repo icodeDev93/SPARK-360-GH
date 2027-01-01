@@ -4,7 +4,7 @@ import { sanitizeMultiline, sanitizeText } from '@/lib/sanitize';
 import { calcCurrentStockUnits, calcStockValue, formatPackStock } from '@/services/inventoryService';
 import { UPLOAD_LIMITS, validateUploadFile } from '@/lib/uploadLimits';
 import { removeUploadedFile, uploadPublicFile, type UploadedFile } from '@/lib/storageUpload';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 
 interface ItemDrawerProps {
@@ -89,6 +89,8 @@ function RequiredMark() {
 export default function ItemDrawer({ open, item, categories, suppliers, existingCodes = [], onAddCategory, onClose, onSave }: ItemDrawerProps) {
   const { activeBusinessId, activeBusiness } = useBusiness();
   const isRestaurant = activeBusiness?.businessType === 'restaurant';
+  // The "Send to kitchen" choice only shows while the kitchen screen is on; it's kept either way.
+  const kitchenOn = usesKitchenScreen(activeBusiness);
   const [codeTouched, setCodeTouched] = useState(false);
   const [newCategory, setNewCategory] = useState<string | null>(null);
   const [addingCategory, setAddingCategory] = useState(false);
@@ -432,7 +434,7 @@ export default function ItemDrawer({ open, item, categories, suppliers, existing
             </div>
           )}
 
-          {isRestaurant && (
+          {kitchenOn && (
             <label className="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer select-none">
               <input
                 type="checkbox"

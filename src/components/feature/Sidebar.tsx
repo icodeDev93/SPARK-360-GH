@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useSidebar } from '@/contexts/SidebarContext';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import { pageLabel } from '@/lib/restaurantLabels';
 
 interface NavItem {
@@ -64,8 +64,8 @@ export default function Sidebar() {
         .filter((item) => !item.permission || hasPermission(item.permission))
         // Deliveries only show once the business has switched them on in Settings.
         .filter((item) => item.path !== '/deliveries' || activeBusiness?.offersDelivery === true)
-        // The kitchen screen is for restaurants only.
-        .filter((item) => item.path !== '/kitchen' || isRestaurant)
+        // The kitchen screen is for restaurants that have switched it on in Settings.
+        .filter((item) => item.path !== '/kitchen' || usesKitchenScreen(activeBusiness))
         // Restaurants use their own names for some pages (e.g. Orders, Menu & Stock).
         .map((item) => ({
           ...item,

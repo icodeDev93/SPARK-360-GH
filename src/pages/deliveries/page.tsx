@@ -8,7 +8,7 @@ import { useSalesLog } from '@/hooks/useSalesLog';
 import { useSettings } from '@/hooks/useSettings';
 import { useFeedbackModal } from '@/hooks/useFeedbackModal';
 import { useSubscription } from '@/contexts/SubscriptionContext';
-import { useBusiness } from '@/contexts/BusinessContext';
+import { useBusiness, usesKitchenScreen } from '@/contexts/BusinessContext';
 import { writeLog } from '@/lib/activityLog';
 import { friendlyErrorMessage } from '@/lib/appErrors';
 import { dateRangeLabel, exportRowsCsv, exportRowsPdf, formatCurrency, isWithinDateRange, type ExportColumn } from '@/lib/exportRecords';
@@ -135,7 +135,7 @@ export default function DeliveriesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   // Restaurants: a delivery waits until the kitchen marks its order ready before a rider can take it.
   const { tickets: kitchenTickets } = useKitchenTickets({
-    enabled: activeBusiness?.businessType === 'restaurant' && (hasPermission('kitchen') || hasPermission('pos')),
+    enabled: usesKitchenScreen(activeBusiness) && (hasPermission('kitchen') || hasPermission('pos')),
   });
   const cookingSales = useMemo(
     () => new Set(kitchenTickets.filter((t) => t.status === 'new' || t.status === 'preparing').map((t) => t.saleId)),
